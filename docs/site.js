@@ -1,16 +1,35 @@
 const demo = document.querySelector('.demo');
-const mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
-const linux = /Linux x86_64/.test(navigator.platform) && !/Android|CrOS/.test(navigator.userAgent);
-if (mac || linux) {
+async function setDownload() {
+  const hints = navigator.userAgentData;
+  const ua = navigator.userAgent;
+  const platform = hints?.platform || navigator.platform || ua;
+  if (hints?.mobile || /Android|CrOS|iPhone|iPad|iPod|Windows Phone/i.test(ua)) return;
+
   const download = document.querySelector('.actions .button');
-  download.querySelector('use').setAttribute('href', '#download-icon');
-  download.lastChild.textContent = mac ? 'Choose your Mac' : 'Download Linux DEB';
-  download.href = mac ? '#mac' : document.querySelector('.downloads a[href$=".deb"]').href;
-  if (mac) {
+  const label = download.querySelector('span');
+  const installer = suffix => document.querySelector(`.downloads a[href$="${suffix}"]`).href;
+  if (/Windows|^Win/i.test(platform)) {
+    label.textContent = 'Download for Windows';
+    download.querySelector('use').setAttribute('href', '#windows');
+    download.href = installer('.exe');
+  } else if (/Mac/i.test(platform) && navigator.maxTouchPoints < 2) {
+    label.textContent = 'Download for Mac';
+    download.href = '#mac';
     demo.querySelector('.keys kbd').textContent = 'Cmd';
     demo.setAttribute('aria-label', demo.getAttribute('aria-label').replace('Ctrl', 'Command'));
+    // Both Intel and Apple Silicon Macs can report "MacIntel".
+    if (!hints?.getHighEntropyValues) return;
+    try {
+      const {architecture} = await hints.getHighEntropyValues(['architecture']);
+      if (architecture === 'arm') download.href = installer('arm64.dmg');
+      if (architecture === 'x86') download.href = installer('x64.dmg');
+    } catch { /* Keep the two Mac choices when the browser withholds the chip. */ }
+  } else if (/Linux/i.test(platform)) {
+    label.textContent = 'Download for Linux';
+    if (/x86_64|amd64/i.test(navigator.platform || ua)) download.href = installer('.deb');
   }
 }
+setDownload();
 const player = demo.querySelector('.player');
 const face = new ShyFace(document.getElementById('face'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');

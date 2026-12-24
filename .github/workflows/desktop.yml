@@ -8,7 +8,7 @@ on:
         default: true
   push:
     branches: [main]
-    paths: ['app/**', 'build/**', 'tests/**', '.github/workflows/desktop.yml']
+    paths: ['app/**', 'build/**', 'tests/**', '!tests/website.py', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:

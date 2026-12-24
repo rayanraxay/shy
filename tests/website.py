@@ -1,5 +1,7 @@
 """Run with Python Playwright and Chromium against the checkout or a supplied Pages URL."""
 from pathlib import Path
+import json
+import re
 import sys
 
 from playwright.sync_api import expect, sync_playwright
@@ -56,4 +58,33 @@ with sync_playwright() as playwright:
             expect(image).to_be_visible()
         print(f'{width}px: theme controls, saved settings and all three screenshots passed')
         page.context.close()
+    # Simulate browser platform reports without downloading the installers.
+    for platform, os_name, chip, touch_points, label, target in [
+        ('Win32', 'Windows', 'x86', 0, 'Download for Windows', '.exe'),
+        ('MacIntel', 'macOS', 'arm', 0, 'Download for Mac', 'arm64.dmg'),
+        ('MacIntel', 'macOS', 'x86', 0, 'Download for Mac', 'x64.dmg'),
+        ('MacIntel', None, None, 0, 'Download for Mac', '#mac'),
+        ('Linux x86_64', None, None, 0, 'Download for Linux', '.deb'),
+        ('Linux aarch64', 'Linux', 'arm', 0, 'Download for Linux', '#download'),
+        ('MacIntel', None, None, 5, 'Download Shy', '#download'),
+        ('Linux armv8l', 'Android', 'arm', 5, 'Download Shy', '#download'),
+        ('Unknown', None, None, 0, 'Download Shy', '#download'),
+    ]:
+        page = browser.new_page(reduced_motion='reduce')
+        values = json.dumps([platform, os_name, chip, touch_points])
+        page.add_init_script(f"""(() => {{
+          const [platform, os, architecture, touch] = {values};
+          Object.defineProperties(navigator, {{
+            platform: {{value: platform}},
+            maxTouchPoints: {{value: touch}},
+            userAgentData: {{value: os && {{platform: os, getHighEntropyValues: async () => ({{architecture}})}}}}
+          }});
+        }})()""")
+        page.goto(url, wait_until='domcontentloaded')
+        button = page.locator('.actions .button')
+        expect(button).to_have_text(label)
+        expect(button).to_have_attribute('href', re.compile(re.escape(target) + '$'))
+        expect(page.locator('.actions .more')).to_have_attribute('href', '#download')
+        page.context.close()
+    print('Desktop installers and mobile fallback passed')
     browser.close()

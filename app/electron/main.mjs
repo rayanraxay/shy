@@ -256,7 +256,7 @@ function raiseCursorOverlay(target, force = false) {
     target.showInactive();
     force = true;
   }
-  if (force || now - cursorRaisedAt >= 200) {
+  if (force && (now - cursorRaisedAt >= 800 || !cursorRaisedAt)) {
     // Topmost windows share a Windows z-order. Raise ours without activating it.
     target.moveTop();
     cursorRaisedAt = now;
@@ -307,7 +307,7 @@ function showCursorEvent(event) {
   if (position) {
     const display = screen.getDisplayNearestPoint(position);
     if (display.id === screen.getPrimaryDisplay().id) {
-      if (secondaryPointerWin && !secondaryPointerWin.isDestroyed()) secondaryPointerWin.hide();
+      if (secondaryPointerWin && !secondaryPointerWin.isDestroyed() && secondaryPointerWin.isVisible()) secondaryPointerWin.hide();
       target = ensureCursorWindow();
     } else {
       if (cursorReady) cursorWin.webContents.send('cursor:event', { op: 'hidePointer' });
@@ -315,7 +315,8 @@ function showCursorEvent(event) {
         secondaryPointerWin = createCursorWindow(display.bounds);
         secondaryPointerWin.loadFile(path.join(import.meta.dirname, 'cursor.html'));
       } else {
-        secondaryPointerWin.setBounds(display.bounds);
+        const current = secondaryPointerWin.getBounds();
+        if (Object.keys(current).some(key => current[key] !== display.bounds[key])) secondaryPointerWin.setBounds(display.bounds);
       }
       target = secondaryPointerWin;
     }
@@ -323,6 +324,21 @@ function showCursorEvent(event) {
     event = { ...event, x: position.x - bounds.x, y: position.y - bounds.y };
   } else {
     target = ensureCursorWindow();
+    // Only OpenSky's annotate events carry physical desktop coordinates.
+    // Locally composed scenes and the manual picker already use CSS pixels.
+    if (event.op === 'annotate' && event.geom) {
+      const geom = { ...event.geom };
+      const bounds = target.getBounds();
+      for (const [x, y] of [['x','y'], ['x2','y2']]) {
+        if (!Number.isFinite(geom[x]) || !Number.isFinite(geom[y])) continue;
+        const point = screen.screenToDipPoint({ x: Math.round(geom[x]), y: Math.round(geom[y]) });
+        geom[x] = point.x - bounds.x;
+        geom[y] = point.y - bounds.y;
+      }
+      const { scaleFactor } = screen.getPrimaryDisplay();
+      for (const key of ['w','h']) if (Number.isFinite(geom[key])) geom[key] /= scaleFactor;
+      event = { ...event, geom };
+    }
   }
   const send = () => {
     if (target.isDestroyed() || (pointer && (!cursorEnabled || revision !== pointerRevision)) || (clicked && !clickEffect)) return;
@@ -817,6 +833,7 @@ app.whenReady().then(() => {
   nativeTheme.on('updated', refreshThemeIcons);
   if (WINDOWS) screen.on('display-metrics-changed', (_event, _display, changes) => {
     if (changes.includes('scaleFactor') || changes.includes('bounds')) tray?.setImage(trayIconImage(lastDark));
+    if (cursorWin && !cursorWin.isDestroyed()) cursorWin.setBounds(screen.getPrimaryDisplay().bounds);
   });
   if (WINDOWS) setInterval(refreshThemeIcons, 15_000).unref();
   createWindow();

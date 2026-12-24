@@ -1,5 +1,8 @@
 import { BrowserWindow, dialog, ipcMain, screen } from 'electron';
 import path from 'node:path';
+import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { windowsScript } from '../server/windows.ts';
 import { desktopCommand, DESKTOP_HELP } from './desktop-command.mjs';
@@ -8,8 +11,13 @@ import { approvalMode } from '../server/shy-actions.ts';
 const overlayPath = path.join(import.meta.dirname, 'desktop-overlay.html');
 const overlayURL = pathToFileURL(overlayPath).href;
 const inputSource = path.join(import.meta.dirname, 'desktop-input.cs');
+const inputHelper = path.join(import.meta.dirname, 'desktop-input.exe');
+const execute = promisify(execFile);
 const inputScript = `
-  Add-Type -Path $env:BOB_INPUT_SOURCE -IgnoreWarnings
+  Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
+  $refs = @([System.Windows.Automation.AutomationElement].Assembly.Location,
+    [System.Windows.Automation.ControlType].Assembly.Location, [Windows.Rect].Assembly.Location)
+  Add-Type -Path $env:BOB_INPUT_SOURCE -ReferencedAssemblies $refs -IgnoreWarnings
   [BobDesktopInput]::Run($env:BOB_INPUT_OP, [int]$env:BOB_INPUT_X, [int]$env:BOB_INPUT_Y,
     [int]$env:BOB_INPUT_X2, [int]$env:BOB_INPUT_Y2, [int]$env:BOB_INPUT_AMOUNT,
     $env:BOB_INPUT_OPTION, $env:BOB_INPUT_TEXT, [uint32]$env:BOB_INPUT_PID)
@@ -97,6 +105,7 @@ export function windowsDesktop(parent, clearAssistant, reportMarks = () => {}, s
       const overlay = { id, window, bounds, ready: false };
       overlays.set(id, overlay);
       window.setAlwaysOnTop(true, 'screen-saver');
+      window.setContentProtection(true);
       window.setIgnoreMouseEvents(true);
       window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       window.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -132,7 +141,7 @@ export function windowsDesktop(parent, clearAssistant, reportMarks = () => {}, s
   async function approve(command, from) {
     const mode = approvalMode();
     if (mode === 'auto' || (mode === 'risky' && ['move','scroll'].includes(command.op))) return true;
-    const text = command.op === 'type' ? `Shy will enter this text in the field you pick:\n\n${command.text}`
+    const text = command.op === 'type' ? `Shy will enter this text ${from ? `at ${from.x}, ${from.y}` : 'in the field you pick'}:\n\n${command.text}`
       : from ? `Point: ${from.x}, ${from.y}${command.to ? ` → ${command.to.x}, ${command.to.y}` : ''}`
         : 'Choose the target on your screen after confirming.';
     const { response } = await dialog.showMessageBox(parent(), {
@@ -148,14 +157,18 @@ export function windowsDesktop(parent, clearAssistant, reportMarks = () => {}, s
     if (visible) island.hide();
     for (const { window } of overlays.values()) window.hide();
     try {
-      await windowsScript(inputScript, {
+      const values = {
         BOB_INPUT_SOURCE: inputSource, BOB_INPUT_OP: command.op,
         BOB_INPUT_X: String(point.x), BOB_INPUT_Y: String(point.y),
         BOB_INPUT_X2: String(end.x), BOB_INPUT_Y2: String(end.y),
         BOB_INPUT_AMOUNT: String(command.ms ?? command.steps ?? 0),
         BOB_INPUT_OPTION: command.button ?? command.direction ?? '',
         BOB_INPUT_TEXT: command.text ?? '', BOB_INPUT_PID: String(process.pid),
-      }, 45_000);
+      };
+      // Select the implementation before dispatch. Never replay a failed input.
+      if (fs.existsSync(inputHelper)) {
+        await execute(inputHelper, ['--input'], {env:{...process.env,...values}, windowsHide:true, timeout:45_000});
+      } else await windowsScript(inputScript, values, 45_000);
       if (['click', 'hold', 'type'].includes(command.op)) showClick(point);
     } finally {
       if (island && !island.isDestroyed() && visible) {
@@ -208,7 +221,8 @@ export function windowsDesktop(parent, clearAssistant, reportMarks = () => {}, s
       return 'Done.';
     } catch (error) {
       console.warn('[bob] desktop action failed:', error instanceof Error ? error.message.split('\n')[0] : 'unknown error');
-      return 'Windows could not complete that action. Choose a regular app window and try again.';
+      return command.op === 'type' ? 'I couldn’t confirm typing in that field. Check the text before trying again.'
+        : 'Windows could not complete that action. Choose a regular app window and try again.';
     } finally {
       busy = false;
     }

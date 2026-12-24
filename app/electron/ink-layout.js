@@ -19,8 +19,10 @@
     return a.x >= b.x + inset && a.y >= b.y + inset && right(a) <= right(b) - inset && bottom(a) <= bottom(b) - inset;
   }
 
+  const maps = new WeakMap();
   async function screenMap(snapshot) {
     if (!snapshot?.image) return () => ({ detail: 0, light: undefined });
+    if (maps.has(snapshot)) return maps.get(snapshot);
     const image = new Image();
     image.src = snapshot.image;
     try { await image.decode(); } catch { return () => ({ detail: 0, light: undefined }); }
@@ -38,10 +40,11 @@
       const p = i * 4;
       light[i] = .2126 * channelLight[pixels[p]] + .7152 * channelLight[pixels[p + 1]] + .0722 * channelLight[pixels[p + 2]];
       // Even edges with similar luminance can be part of a busy background.
-      const diff = from => Math.max(...[0, 1, 2].map(channel => Math.abs(pixels[p + channel] - pixels[from + channel]))) / 255;
+      const diff = from => Math.max(Math.abs(pixels[p]-pixels[from]), Math.abs(pixels[p+1]-pixels[from+1]),
+        Math.abs(pixels[p+2]-pixels[from+2])) / 255;
       edges[i] = Math.max(i % width ? diff(p - 4) : 0, i >= width ? diff(p - width * 4) : 0);
     }
-    return rect => {
+    const sample = rect => {
       const x0 = clamp(Math.floor(rect.x / innerWidth * width), 0, width - 1);
       const x1 = clamp(Math.ceil(right(rect) / innerWidth * width), x0 + 1, width);
       const y0 = clamp(Math.floor(rect.y / innerHeight * height), 0, height - 1);
@@ -57,6 +60,8 @@
       }
       return { detail: detail / count, light: brightness / count };
     };
+    maps.set(snapshot,sample);
+    return sample;
   }
 
   function availableArea(area) {
@@ -86,17 +91,21 @@
         candidates.push(make(room.x + (room.w - w) * col / (columns || 1), room.y + (room.h - h) * row / (rows || 1)));
       }
     }
-    let winner = center, best = Infinity;
+    let winner = center, best = Infinity, bestCollision = Infinity;
     for (const candidate of candidates) {
       const collision = occupied.reduce((sum, box) => sum + overlap(candidate, box), 0);
       const distance = Math.hypot(candidate.x - center.x, candidate.y - center.y) / Math.hypot(innerWidth, innerHeight);
       const score = collision / Math.max(w * h, 1) * 20 + sample(candidate).detail * 3 + distance * .16;
-      if (score < best) { winner = candidate; best = score; }
+      // A clean gap always beats covering an existing note on a quieter background.
+      if ((collision === 0 && bestCollision > 0) || ((collision === 0) === (bestCollision === 0) && score < best)) {
+        winner = candidate; best = score; bestCollision = collision;
+      }
     }
     return { ...winner, score: best };
   }
 
   function canvasMark(mark, width, height) {
+    if (mark.squareCanvas === true) width = height = Math.min(width,height);
     const px = (n, length) => Number.isFinite(n) ? clamp(n, 0, 100) * length / 100 : undefined;
     const geom = {
       x: px(mark.x, width), y: px(mark.y, height), w: px(mark.w, width), h: px(mark.h, height),
@@ -227,7 +236,11 @@
     };
     nearby.x = Math.min(nearby.x, right(available) - nearby.w);
     nearby.y = Math.min(nearby.y, bottom(available) - nearby.h);
-    const placed = positionArea(nearby, target.w, target.h, wanted, sample, occupied);
+    let placed = positionArea(nearby, target.w, target.h, wanted, sample, occupied);
+    if (occupied.some(box => overlap(placed,box))) {
+      const wider = positionArea(available, target.w, target.h, wanted, sample, occupied);
+      if (wider.score < placed.score || occupied.every(box => !overlap(wider,box))) placed = wider;
+    }
     const background = sample(placed);
     return { ...mark, layout, backgroundLight: background.light, backgroundDetail: background.detail, geom:{ ...(mark.geom || mark), x:placed.x, y:placed.y } };
   }

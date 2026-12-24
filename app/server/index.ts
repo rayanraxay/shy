@@ -17,7 +17,7 @@ import { EMPTY_PROMPTS, cleanWithGroq, type GroqCleanup, type VoicePrompts } fro
 import { complete, localTextModel } from './llm.ts';
 import { looksLikeRomanUrdu, readVoiceSettings, replyLanguageInstruction, requestedVoice, saveVoiceSettings, speechPlan, voiceLocales } from './voice-settings.ts';
 import { windowsOpen } from './windows.ts';
-import { opensky } from './opensky.ts';
+import { desktopErrorMessage, opensky } from './opensky.ts';
 import { desktopTask, parseAction } from './desktop-tasks.mjs';
 import { approvalMode, browserTab, identity, identityQuestion, normalizeSpeech, removeShyIntroduction, stopTaskRequest, tabRequest, type TabRequest } from './shy-actions.ts';
 import { randomUUID } from 'node:crypto';
@@ -141,14 +141,14 @@ function osProgressText(raw: string): string | null {
     }
     case 'press': return control ? `Pressing ${control}…` : 'Pressing a control…';
     case 'scroll': return 'Scrolling…';
-    case 'drag': return 'Dragging…';
+    case 'drag_controls': case 'drag': return 'Dragging…';
     case 'hover': return 'Hovering…';
     case 'click_hold': return 'Holding the mouse button…';
     case 'chess_move': return 'Checking the chess move…';
     case 'wait': return 'Waiting for the screen…';
     case 'screenshot': return 'Looking at the screen…';
     case 'point': return 'Pointing it out…';
-    case 'annotate': return 'Marking the screen…';
+    case 'mark_control': case 'annotate': return 'Marking the screen…';
     default: return 'Working…';
   }
 }
@@ -207,6 +207,7 @@ function osConfirmQuestion(raw: string): string {
     }
     case 'open': action = `Open ${String(args.target ?? '').replace(/^['"]|['"]$/g, '')}`; break;
     case 'drag': action = 'Drag on screen'; break;
+    case 'drag_controls': action = `Drag ${control || `control #${args.element}`} to control #${args.destination}`; break;
     case 'scroll': action = 'Scroll the screen'; break;
   }
   const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -437,7 +438,7 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
     : text;
   opensky.runTask(withOverlayContext(instruction), task.signal).catch((error) => {
     if (task.signal.aborted || !osTaskActive) return;
-    osAddAnswer(`⚠ Could not start OpenSky: ${error instanceof Error ? error.message : String(error)}`);
+    osAddAnswer(desktopErrorMessage(error));
     osResetUI();
   });
 }
@@ -473,6 +474,9 @@ function osAnswerConfirm(id: string, approved: boolean): boolean {
 function onOpenSkyEvent(ev: Record<string, any>) {
   if (!osTaskActive || localTask) return;
   switch (ev.type) {
+    case 'desktop-starting':
+      osWork('Shy is still starting desktop control…');
+      break;
     case 'status': {
       const status = String(ev.text ?? '').trim();
       // OpenSky timed out / declined the card on its own: release the card too.
@@ -501,8 +505,9 @@ function onOpenSkyEvent(ev: Record<string, any>) {
     }
     case 'overlay': {
       const args = (ev.args ?? {}) as Record<string, any>;
-      if (ev.op === 'pulse' && Number.isFinite(Number(args.x)) && Number.isFinite(Number(args.y))) {
-        broadcastCursor({ op: 'pulse', x: Number(args.x), y: Number(args.y), screenPixels: true });
+      if (['pulse','move','click'].includes(ev.op) && Number.isFinite(Number(args.x)) && Number.isFinite(Number(args.y))) {
+        const op = ev.op === 'move' ? 'follow' : ev.op === 'click' ? 'clickEffect' : 'pulse';
+        broadcastCursor({ op, x: Number(args.x), y: Number(args.y), screenPixels: true });
       } else if (ev.op === 'point' && Number.isFinite(Number(args.x)) && Number.isFinite(Number(args.y))) {
         broadcastCursor({ op: 'point', x: Number(args.x), y: Number(args.y), label: String(args.label ?? ''), screenPixels: true });
       } else if (ev.op === 'annotate') {
@@ -531,12 +536,11 @@ function onOpenSkyEvent(ev: Record<string, any>) {
       break;
     }
     case 'error': {
-      const text = String(ev.text ?? '').trim();
-      if (text) osAppend(`\n⚠ ${text}\n`);
+      osWork('Shy couldn’t complete that step.');
       break;
     }
     case 'engine-exit': {
-      osAddAnswer('OpenSky stopped unexpectedly.');
+      osAddAnswer('Shy lost the desktop connection. Check what changed before trying again.');
       osResetUI();
       break;
     }
@@ -638,7 +642,7 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
       osWork('Updating the task…');
       const signal = engineStart?.signal;
       opensky.runTask(withOverlayContext(text), signal).catch((error) => {
-        if (!signal?.aborted && osTaskActive) osAppend(`\n⚠ ${error instanceof Error ? error.message : String(error)}\n`);
+        if (!signal?.aborted && osTaskActive) osAddAnswer(desktopErrorMessage(error));
       });
       return;
     }

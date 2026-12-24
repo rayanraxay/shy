@@ -54,4 +54,4 @@ With Node 24, run `npm ci --prefix app --ignore-scripts` and `node --test tests/
 
 `app/` contains Shy’s Electron shell, local server, and bundled island UI. `docs/` is the GitHub Pages site. The native Windows runtime and bundled transcription model are distributed in the installer rather than tracked in Git.
 
-Shy builds on [Bob the Notchling](https://github.com/Souravdey777/notchling) by Sourav Dey and uses the [OpenSky](https://github.com/Abhishek764/opensky) engine on Windows. See the [MIT license](LICENSE) and [OpenSky attribution](licenses/OpenSky-MIT.txt). Shy is an independent project, unaffiliated with OpenAI.
+Shy builds on [Bob the Notchling](https://github.com/Souravdey777/notchling) by Sourav Dey. See the [MIT license](LICENSE) and [third-party notices](licenses/). Shy is an independent project, unaffiliated with OpenAI.

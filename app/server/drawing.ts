@@ -2,8 +2,25 @@ import { complete } from './llm.ts';
 
 const shapeNames = new Set(['text', 'label', 'list', 'heading', 'box', 'rectangle', 'circle', 'ellipse', 'highlight', 'line', 'arrow', 'underline', 'path', 'polygon']);
 const color = '(#[a-f0-9]{3,8}|[a-z]+)';
-const simple = new RegExp(`^draw (?:an? )?(?:${color} )?(arrow|line|circle|ellipse|rectangle|box|highlight)(?: (?:in|on) (?:the )?(?:screen|left|right|center|middle)(?: side)?)?[.!]?$`, 'i');
+const area = '(?:(?:top|bottom)[- ])?(?:left|right|top|bottom|center|middle)(?: side| corner)?';
+const surface = '(?:screen|overlay)';
+const location = `(?:on|at|in) (?:the |my )?(?:${surface}|${area}(?: of (?:the |my )?${surface})?)`;
+const simple = new RegExp(`^draw (?:an? )?(?:${color} )?(arrow|line|circle|ellipse|rectangle|box|highlight|heart|star|triangle|check ?mark)(?: ${location}){0,2}[.!]?$`, 'i');
+const quoted = new RegExp(`^(?:write|show|put) ["“]([^"”]+)["”] (${location}(?: ${location})?)[.!]?$`, 'is');
 const literal = new RegExp(`^(?:write|put|show)(?: (?:a )?(list|text))?(?: (?:on|at|in) (?:the )?(?:screen|(?:empty |blank |free )?(?:space|area)(?: on (?:the )?(?:left|right|top|bottom)(?: side)?)?|(?:top |bottom )?(?:left|right|top|bottom|center|middle)(?: side| corner)?))*(?: in ${color})?\\s*:\\s*(.+)$`, 'is');
+
+function outline(kind:string) {
+  if (kind === 'triangle') return [[14,1],[27,25],[1,25]];
+  if (kind === 'check mark' || kind === 'checkmark') return [[1,14],[10,23],[27,3]];
+  if (kind === 'star') return Array.from({length:10},(_,i)=>{
+    const a=i*Math.PI/5, r=i%2?5.7:14;
+    return [15+r*Math.sin(a),15-r*Math.cos(a)];
+  });
+  if (kind === 'heart') return Array.from({length:80},(_,i)=>{
+    const a=i*Math.PI/40;
+    return [14+12*Math.sin(a)**3,12-.75*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))];
+  });
+}
 
 function placementFor(request: string) {
   const position = /\b(?:on|at|in|to)\s+(?:the\s+)?(?:empty\s+|blank\s+|free\s+)?(top[- ]left|top[- ]right|bottom[- ]left|bottom[- ]right|left|right|top|bottom|center|middle)\b/i.exec(request);
@@ -26,16 +43,23 @@ export function drawingRequest(input: string) {
   const placement = placementFor(instruction);
   if (shape) {
     const kind=shape[2].toLowerCase();
+    const points=outline(kind);
+    if (points) return {placement, marks:[{shape:kind.startsWith('check')?'path':'polygon',color:shape[1],points,squareCanvas:true}]};
     return {placement, marks:[{shape:kind,color:shape[1],x:24,y:24,w:12,h:kind==='circle'?undefined:8,x2:36,y2:24}]};
   }
-  const note = literal.exec(text);
-  if (note && (note[1] === 'list' || placement.area !== 'auto' || /\b(?:on (the )?screen|empty space|blank space|free space)\b/i.test(instruction))) {
+  const quote = quoted.exec(text);
+  if (quote) return {placement:placementFor(quote[2]), marks:[{shape:'text',text:quote[1],x:4,y:14,w:44}]};
+  // Only normalize the location clause; preserve punctuation and casing in the note.
+  const normalized = instruction.replace(/\b(?:my )?overlay\b/i,'screen').replace(/\bmy screen\b/i,'screen');
+  const note = literal.exec(normalized + text.slice(instruction.length));
+  if (note && (note[1]?.toLowerCase() === 'list' || placement.area !== 'auto' || /\b(?:on (the )?screen|empty space|blank space|free space)\b/i.test(normalized))) {
     const list = note[1]?.toLowerCase() === 'list';
     return {placement, marks:[{shape:list?'list':'text',color:note[2],x:4,y:14,w:44,
       text:list?note[3].split(/[,;\n]\s*/).join('\n'):note[3]}]};
   }
-  const write = /^write on (?:the )?screen\s+(.+)$/is.exec(text);
-  if (write && !/\b(?:in|on|at|side|list|about|explain|summarize|calculate|give me)\b/i.test(write[1])) {
+  const write = /^write on (?:(?:the|my) )?(?:screen|overlay)\s+(.+)$/is.exec(text)
+    ?? /^write (.+?) on (?:(?:the|my) )?(?:screen|overlay)[.!]?$/is.exec(text);
+  if (write && !/^(?:a|an|the|me|some|my)\s|\b(?:in|on|at|side|list|about|explain|summarize|calculate|give me|then|next to|above|below)\b/i.test(write[1])) {
     return {placement, marks:[{shape:'text',text:write[1],x:4,y:15,w:44}]};
   }
   const aimsAtScreen = /\b(?:on (?:the |my )?screen|overlay|(?:right|left) side|(?:empty|blank|free) (?:area|space)|(?:on|in) the (?:top|bottom)[- ](?:right|left))\b/i.test(text);

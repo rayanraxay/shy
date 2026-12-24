@@ -1,4 +1,5 @@
 from contextvars import ContextVar
+import ctypes
 import json
 import math
 import os
@@ -6,16 +7,45 @@ from pathlib import Path
 import re
 import time
 
-from opensky import actions, agent, safety, tools
+from opensky import actions, agent, commands, safety, tools
+
+
+# The island owns microphone capture, transcription and speech. Skip loading
+# a second audio stack before the desktop worker can acknowledge readiness.
+if os.environ.get("SHY_DESKTOP_ONLY") == "1":
+    from opensky import engine, speech
+
+    def desktop_only(worker):
+        worker.muted = True
+
+    engine._wire_voice = desktop_only
+    speech.make_speaker = lambda cfg: None
+    original_emitter = engine._stdout_emitter
+
+    def desktop_emitter():
+        emit = original_emitter()
+
+        def notify(op, x, y):
+            # Share the worker's existing locked event pipe. No HTTP round trip
+            # while holding a mouse button or returning the physical pointer.
+            emit({"type": "overlay", "op": op, "args": {"x": x, "y": y}})
+
+        actions._bob_notify = notify
+        return emit
+
+    engine._stdout_emitter = desktop_emitter
 
 
 original_call = tools.ToolBox.call
+original_schemas = tools.ToolBox.schemas
 original_review = safety.needs_review
 original_record = agent.Agent._record
 original_run = agent.Agent.run
 original_steer = agent.Agent.steer
 original_run_call = agent.Agent._run_call
-original_click = actions._BobMouse.click
+original_parse = commands.parse
+original_command = commands.run
+original_type = actions.Executor.type_text
 current_task = ContextVar("shy_current_task", default=None)
 approval_file = Path(os.environ.get("OPENSKY_HOME") or Path.home() / ".opensky") / "config.json"
 risky_request = re.compile(
@@ -26,7 +56,14 @@ risky_request = re.compile(
 coordinate = {"type": "number", "description": "Coordinate in screenshot pixels."}
 point = {"x": coordinate, "y": coordinate}
 square = {"type": "string", "pattern": "^[a-h][1-8]$"}
+control_id = {"type": "integer", "minimum": 1, "description": "Control number in the newest list."}
 new_tools = [
+    tools._fn("drag_controls", "Drag between centers of two visible controls. Use drag for a precise insertion point or handle.",
+              {"element": control_id, "destination": control_id, "sensitive": {"type": "boolean"}},
+              ["element", "destination"]),
+    tools._fn("mark_control", "Outline a listed control on the overlay using its exact live bounds.",
+              {"element": control_id, "shape": {"type": "string", "enum": ["box", "circle", "highlight"]},
+               "color": {"type": "string"}}, ["element", "shape"]),
     tools._fn("hover", "Move the real pointer to the target briefly to reveal a hover state.", point, ["x", "y"]),
     tools._fn("click_hold", "Hold the left button briefly, then always release it. Use drag for a hold-and-move.",
               {**point, "seconds": {"type": "number", "minimum": 0.15, "maximum": 1}}, ["x", "y", "seconds"]),
@@ -39,9 +76,16 @@ new_tools = [
 ]
 tools.SCHEMAS.extend(new_tools)
 tools.RELATIVE_SCHEMAS.extend(tools._relative(new_tools))
-control_names = {"hover", "click_hold", "chess_move"}
+control_names = {"hover", "click_hold", "chess_move", "drag_controls"}
 pointer_actions = {"click", "double_click", "right_click", "drag", "scroll", "hover", "click_hold"}
 safety.ACTION_TOOLS = {*safety.ACTION_TOOLS, *control_names}
+
+
+def schemas(toolbox):
+    available = original_schemas(toolbox)
+    if toolbox.reader:
+        return available
+    return [s for s in available if s["function"]["name"] not in {"drag_controls", "mark_control"}]
 
 
 def review(name, args, confirm_all, control=None):
@@ -59,6 +103,12 @@ def review(name, args, confirm_all, control=None):
         return False
 
     task = current_task.get()
+    if name == "drag_controls":
+        if not task or getattr(task, "shy_risky_request", False):
+            return True
+        destination = task.toolbox.element({"element": args.get("destination")})
+        if not destination or not control or safety.risky_control(control) or safety.risky_control(tools.uia.describe(destination)):
+            return True
     if not control and task and name in {"click", "double_click", "right_click", "click_hold", "drag"}:
         try:
             x, y = task.toolbox._pt(args)
@@ -71,7 +121,9 @@ def review(name, args, confirm_all, control=None):
                 control = tools.uia.describe(min(candidates, key=lambda candidate: candidate[0])[1])
         except (KeyError, TypeError, ValueError):
             pass
-    checked_name = "click" if name == "click_hold" else name
+    checked_name = {"click_hold": "click", "drag_controls": "drag"}.get(name, name)
+    if checked_name in {"click", "double_click", "right_click"} and control and safety.risky_control(control):
+        return True
     if original_review(checked_name, args, False, control):
         return True
     if task and getattr(task, "shy_risky_request", False):
@@ -92,14 +144,96 @@ def still_at(point):
 
 
 def check_pointer_owner(point):
+    task = current_task.get()
+    if task and task.stop_event.is_set():
+        raise agent.Stopped()
     if not still_at(point):
         raise RuntimeError("You moved the mouse, so Shy released it.")
 
 
-def click(mouse, *args, **kwargs):
-    result = original_click(mouse, *args, **kwargs)
-    actions._bob_notify("click", mouse._x, mouse._y)
-    return result
+def land(point):
+    actions._bob_set_pos(*point)
+    if tuple(actions._bob_get_pos()) != point:
+        raise RuntimeError("The pointer did not reach the target. No button was pressed.")
+
+
+def foreground_target(x, y):
+    # Never direct input to a background, covered or unrelated window.
+    api = actions._user32
+    api.WindowFromPhysicalPoint.restype = ctypes.c_void_p
+    api.GetAncestor.restype = api.GetForegroundWindow.restype = ctypes.c_void_p
+    window = api.WindowFromPhysicalPoint(actions._BobPoint(x, y))
+    if window and api.GetAncestor(ctypes.c_void_p(window), 2) == api.GetForegroundWindow():
+        return window
+
+
+def invoke_at(toolbox, args):
+    if not toolbox.reader or not toolbox.elements:
+        return None
+    x, y = toolbox._pt(args)
+    choices = []
+    for el in toolbox.elements:
+        l, t, r, b = el.rect
+        if el.enabled and el.role in {"button", "link", "checkbox", "radio", "tab"} and l <= x < r and t <= y < b:
+            choices.append(el)
+    if len(choices) != 1 or not foreground_target(x, y):
+        return None
+    el = choices[0]
+    try:
+        toolbox.reader.check(el)
+    except tools.uia.Stale:
+        return failed("The control changed before the click. Check the current screen.", toolbox.look())
+    if not toolbox.reader.press(el):
+        return None  # no supported pattern; the reader did not send input
+    toolbox.overlay.pulse(x, y)
+    actions._bob_notify("click", x, y)
+    return tools.ToolResult("Activated the visible control.", acted=True)
+
+
+def scroll(mouse, clicks, x=None, y=None, **kwargs):
+    if x is not None and y is not None:
+        mouse._x, mouse._y = int(x), int(y)
+    point = mouse._x, mouse._y
+    delta = int(clicks) * 120
+    window = foreground_target(*point)
+    if window and -32768 <= delta <= 32767 and all(-32768 <= p <= 32767 for p in point):
+        coords = (point[0] & 65535) | ((point[1] & 65535) << 16)
+        if actions._user32.PostMessageW(ctypes.c_void_p(window), 0x020A,
+                                       ctypes.c_size_t((delta & 65535) << 16), ctypes.c_ssize_t(coords)):
+            return
+    previous = actions._bob_get_pos()
+    land(point)
+    try:
+        check_pointer_owner(point)
+        actions._bob_mouse(actions._WHEEL, delta)
+    finally:
+        if still_at(point):
+            actions._bob_set_pos(*previous)
+
+
+def click(mouse, x=None, y=None, clicks=1, interval=0, button="left", duration=0, **kwargs):
+    point = (int(x), int(y)) if x is not None and y is not None else (mouse._x, mouse._y)
+    down, up = actions._BUTTONS[str(button).lower()]
+    previous = actions._bob_get_pos()
+    actions._bob_notify("pulse", *point)
+    check_pointer_owner(previous)
+    land(point)
+    mouse._x, mouse._y = point
+    try:
+        for index in range(max(1, int(clicks))):
+            if index:
+                time.sleep(max(.045, float(interval)))
+            check_pointer_owner(point)
+            actions._bob_mouse(down)
+            try:
+                time.sleep(.022)
+            finally:
+                actions._bob_mouse(up)
+            check_pointer_owner(point)
+    finally:
+        if still_at(point):
+            actions._bob_set_pos(*previous)
+    actions._bob_notify("click", *point)
 
 
 def drag_to(mouse, x=None, y=None, duration=0.0, button="left", **kwargs):
@@ -109,20 +243,32 @@ def drag_to(mouse, x=None, y=None, duration=0.0, button="left", **kwargs):
     target = int(x), int(y)
     previous = actions._bob_get_pos()
     down, up = actions._BUTTONS.get(str(button).lower(), (actions._LEFTDOWN, actions._LEFTUP))
-    duration = max(0.08, float(duration or 0.2))
-    steps = max(4, math.ceil(duration / 0.02))
+    distance = math.dist(start, target)
+    if distance == 0:
+        raise ValueError("Drag needs two distinct points.")
+    duration = max(.14, float(duration or .2))
+    steps = max(5, min(64, math.ceil(max(duration / .014, distance / 35))))
     point = start
     actions._bob_notify("pulse", *start)
-    actions._bob_set_pos(*start)
+    check_pointer_owner(previous)
+    land(start)
     actions._bob_mouse(down)
     try:
+        # Give the app a chance to capture the mouse; cross the drag threshold locally.
+        time.sleep(.045)
+        check_pointer_owner(start)
+        grab = tuple(round(a + (b - a) * min(1, 8 / distance)) for a, b in zip(start, target))
+        point = grab
+        actions._bob_set_pos(*point)
+        time.sleep(.016)
         for index in range(1, steps + 1):
             check_pointer_owner(point)
-            point = tuple(round(a + (b - a) * index / steps) for a, b in zip(start, target))
+            point = tuple(round(a + (b - a) * index / steps) for a, b in zip(grab, target))
             actions._bob_set_pos(*point)
             if index == steps or index % 4 == 0:
                 actions._bob_notify("move", *point)
-            time.sleep(duration / steps)
+            time.sleep((duration - .06) / steps)
+        time.sleep(.025)
         check_pointer_owner(point)
     finally:
         actions._bob_mouse(up)
@@ -162,8 +308,8 @@ def target_changed(before, after, x, y):
     radius = 24
     box = (max(0, round(x) - radius), max(0, round(y) - radius),
            min(before.width, round(x) + radius), min(before.height, round(y) + radius))
-    old, new = (shot.image.crop(box).convert("RGB").resize((12, 12)).getdata() for shot in (before, after))
-    delta = sum(abs(a - b) for p, q in zip(old, new) for a, b in zip(p, q))
+    old, new = (shot.image.crop(box).convert("RGB").resize((12, 12)).tobytes() for shot in (before, after))
+    delta = sum(abs(a - b) for a, b in zip(old, new))
     return delta / (12 * 12 * 3) > 12
 
 
@@ -184,7 +330,128 @@ def check_pointer_target(toolbox, name, args):
         toolbox.last = fresh
         toolbox.shy_target_stale = True
         return failed("The target changed before input. No input was sent. Locate it in the new screenshot.", fresh)
+    if name in {"click", "right_click", "double_click", "drag"}:
+        return guard_attempt(toolbox, fresh, points)
     return None
+
+
+def guard_attempt(toolbox, fresh, points):
+    last = getattr(toolbox, "shy_attempt", None)
+    count = 1
+    if last:
+        previous, old_points, old_count = last
+        if (same_view(previous, fresh) and len(points) == len(old_points)
+                and all(math.dist(p, q) <= 10 for p, q in zip(points, old_points))
+                and not any(target_changed(previous, fresh, *p) for p in old_points)
+                and tools.changed_share(previous.image, fresh.image) < tools.BIG_CHANGE):
+            count = old_count + 1
+    if count > 2:
+        toolbox.shy_target_stale = True
+        return failed("Two attempts at this target made no visible progress. Stop and ask for the target.", fresh)
+    toolbox.shy_attempt = (fresh, points, count)
+    return None
+
+
+def focused_field(reader, element, point):
+    if element is not None:
+        live = element.live
+    else:
+        automation, _ = reader._state()
+        live = automation.GetFocusedElement()
+        if live.CurrentControlType not in (50004, 50003, 50030):  # Edit, ComboBox, Document
+            return False
+    shell = os.environ.get("OPENSKY_SHELL_PID")
+    if shell and live.CurrentProcessId == int(shell):
+        return False
+    if not live.CurrentHasKeyboardFocus or live.CurrentIsPassword or not live.CurrentIsEnabled:
+        return False
+    if point:
+        r = live.CurrentBoundingRectangle
+        return r.left <= point[0] < r.right and r.top <= point[1] < r.bottom
+    return True
+
+
+def parse_command(text):
+    command = original_parse(text)
+    if command and any(op == "type" for op, _ in command.steps):
+        # A target or next action belongs to the request, never to the inserted text.
+        if re.search(r'\b(?:into|then|and (?:press|click|send|submit)|at -?\d+\s*,)'
+                     r'|["”]\s+(?:in|on|at)\s|\b(?:in|on)\s+(?:the |my |this )?'
+                     r'[^,\n]{0,70}\b(?:field|box|bar|editor|document|window|app|input|notepad|screen|overlay)\b',
+                     text, re.I):
+            return None
+    return command
+
+
+def quick_command(command, executor):
+    if any(op == "type" for op, _ in command.steps):
+        reader = tools.uia.make_reader()
+        if not reader or not focused_field(reader, None, None):
+            raise RuntimeError("No verified text field has focus. Select the field first.")
+    return original_command(command, executor)
+
+
+class Key(ctypes.Structure):
+    _fields_ = [("vk", ctypes.c_ushort), ("scan", ctypes.c_ushort), ("flags", ctypes.c_uint),
+                ("time", ctypes.c_uint), ("extra", ctypes.c_size_t)]
+
+
+class Input(ctypes.Structure):
+    # Win32 INPUT's union must have room for MOUSEINPUT, even for keyboard events.
+    _fields_ = [("kind", ctypes.c_uint), ("key", Key), ("padding", ctypes.c_byte * 8)]
+
+
+def type_text(executor, text):
+    if not text:
+        return
+    if any(c in text for c in "\r\n\t") or len(text) > 4000:
+        return original_type(executor, text)
+    units = text.encode("utf-16-le")
+    inputs = (Input * len(units))()
+    for index in range(0, len(units), 2):
+        scan = units[index] | (units[index+1] << 8)
+        inputs[index].kind = inputs[index+1].kind = 1
+        inputs[index].key = Key(0, scan, 4)
+        inputs[index+1].key = Key(0, scan, 6)
+    with executor._lock:
+        task = current_task.get()
+        if task and task.stop_event.is_set():
+            raise agent.Stopped()
+        executor._mark(extra=.5)
+        sent = actions._user32.SendInput(len(inputs), inputs, ctypes.sizeof(Input))
+        executor._mark()
+        if sent != len(inputs):
+            raise RuntimeError("Windows did not accept all text. Check the field before continuing.")
+
+
+def type_in_field(toolbox, args):
+    element = toolbox.element(args)
+    point = None if element else getattr(toolbox, "shy_click", None)
+    if not toolbox.reader or ("element" in args and not element):
+        return failed("Cannot verify the field. Ask the user to pick it with the desktop type command.")
+    try:
+        if element:
+            if not element.enabled or element.role not in tools.uia.FIELDS:
+                return failed("Choose an enabled text field from the current list.")
+            toolbox.reader.check(element)
+            toolbox.reader.focus(element)
+        for delay in (0, .02, .04, .08, .12):
+            if delay:
+                toolbox.sleep(delay)
+            if focused_field(toolbox.reader, element, point):
+                break
+        else:
+            return failed("The intended field does not have keyboard focus. No text was sent.")
+        if element:
+            toolbox.reader.check(element)
+    except Exception:
+        return failed("Could not verify the current field. Refresh the controls before typing.")
+    task = current_task.get()
+    if task and task.stop_event.is_set():
+        raise agent.Stopped()
+    text = str(args["text"])
+    toolbox.executor.type_text(text)
+    return tools.ToolResult(f"Typed {len(text)} characters.", acted=True)
 
 
 def chess_move(toolbox, args):
@@ -223,15 +490,80 @@ def chess_move(toolbox, args):
         acted=True, screenshot=after)
 
 
+def control_action(toolbox, name, args):
+    ids = [args.get("element")]
+    if name == "drag_controls":
+        ids.append(args.get("destination"))
+    if not toolbox.reader or not toolbox.last or any(type(i) is not int or i < 1 for i in ids):
+        return failed("Use numbers from the latest control list.")
+    controls = [toolbox.element({"element": i}) for i in ids]
+    if any(not el or not el.enabled for el in controls):
+        return failed("The selected control is unavailable.")
+    try:
+        for el in controls:
+            toolbox.reader.check(el)
+    except tools.uia.Stale:
+        return failed("The control moved. Read the new list.", toolbox.look())
+    if name == "mark_control":
+        shape = args.get("shape")
+        if shape not in {"box", "circle", "highlight"}:
+            return failed("Choose a box, circle or highlight.")
+        l, t, r, b = controls[0].rect
+        geom = dict(x=l-3, y=t-3, w=r-l+6, h=b-t+6)
+        toolbox.overlay.annotate(shape, geom, "", str(args.get("color", "")))
+        return tools.ToolResult("Marked the control on the overlay.")
+    start, end = (el.center for el in controls)
+    if start == end:
+        return failed("Choose two different drag targets.")
+    # Check both image patches in screenshot units, then deliver exact physical centers.
+    shot = toolbox.last
+    coords = {}
+    for (x, y), suffix in zip((start, end), ("", "2")):
+        coords["x"+suffix] = (x-shot.left)/shot.scale * (1000/shot.width if toolbox.relative else 1)
+        coords["y"+suffix] = (y-shot.top)/shot.scale * (1000/shot.height if toolbox.relative else 1)
+    error = check_pointer_target(toolbox, "drag", coords)
+    if error:
+        return error
+    toolbox.shy_click = None
+    toolbox.executor.drag(*start, *end)
+    return tools.ToolResult("Dragged between the selected controls.", acted=True)
+
+
 def call(toolbox, name, args):
     if getattr(toolbox, "shy_target_stale", False) and name in safety.ACTION_TOOLS:
         return failed("Input skipped because an earlier target changed. Inspect the new screenshot first.")
+    if name in {"drag_controls", "mark_control"}:
+        return control_action(toolbox, name, args)
     if name in pointer_actions:
         not_ready = check_pointer_target(toolbox, name, args)
         if not_ready is not None:
             return not_ready
+    if name == "type_text":
+        result = type_in_field(toolbox, args)
+        if not result.ok:
+            toolbox.shy_target_stale = True
+        return result
+    if name in safety.ACTION_TOOLS:
+        toolbox.shy_click = None
+        if name == "press" and toolbox.last and (el := toolbox.element(args)):
+            shot = toolbox.last
+            x, y = el.center
+            p = ((x-shot.left)/shot.scale, (y-shot.top)/shot.scale)
+            if 0 <= p[0] < shot.width and 0 <= p[1] < shot.height:
+                error = guard_attempt(toolbox, shot, [p])
+                if error:
+                    return error
+        elif name not in pointer_actions:
+            toolbox.shy_attempt = None
     if name not in control_names:
-        return original_call(toolbox, name, args)
+        result = invoke_at(toolbox, args) if name == "click" else None
+        if result is None:
+            result = original_call(toolbox, name, args)
+        if name in {"click", "double_click"} and result.ok:
+            toolbox.shy_click = toolbox._pt(args)
+        if not result.ok and name in safety.ACTION_TOOLS:
+            toolbox.shy_target_stale = True
+        return result
     if name == "chess_move":
         return chess_move(toolbox, args)
     x, y = toolbox._pt(args)
@@ -253,7 +585,8 @@ def call(toolbox, name, args):
         return failed("The hold time must be between 0.15 and 1 second.")
     previous = actions._bob_get_pos()
     gui.moveTo(x, y)
-    actions._bob_set_pos(x, y)
+    check_pointer_owner(previous)
+    land((x, y))
     actions._bob_mouse(actions._LEFTDOWN)
     try:
         actions._bob_notify("click", x, y)
@@ -280,7 +613,12 @@ def record(task, turn, replies):
 
 def run(task, user_text, *args, **kwargs):
     task.shy_risky_request = bool(risky_request.search(user_text))
-    return original_run(task, user_text, *args, **kwargs)
+    task.toolbox.shy_attempt = task.toolbox.shy_click = None
+    task.toolbox.shy_target_stale = False
+    try:
+        return original_run(task, user_text, *args, **kwargs)
+    finally:
+        task.toolbox.shy_attempt = task.toolbox.shy_click = None
 
 
 def steer(task, text):
@@ -291,12 +629,18 @@ def steer(task, text):
 def run_call(task, tool_call):
     token = current_task.set(task)
     try:
-        return original_run_call(task, tool_call)
+        if getattr(task.toolbox, "shy_target_stale", False) and tool_call.function.name in safety.ACTION_TOOLS:
+            return failed("Previous action was declined or failed. Check the screen before continuing.")
+        result = original_run_call(task, tool_call)
+        if not result.ok and tool_call.function.name in safety.ACTION_TOOLS:
+            task.toolbox.shy_target_stale = True
+        return result
     finally:
         current_task.reset(token)
 
 
 tools.ToolBox.call = call
+tools.ToolBox.schemas = schemas
 safety.needs_review = review
 agent.Agent._record = record
 agent.Agent.run = run
@@ -304,3 +648,7 @@ agent.Agent.steer = steer
 agent.Agent._run_call = run_call
 actions._BobMouse.dragTo = drag_to
 actions._BobMouse.click = click
+actions._BobMouse.scroll = scroll
+actions.Executor.type_text = type_text
+commands.parse = parse_command
+commands.run = quick_command

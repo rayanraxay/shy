@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {desktopCommand} from '../app/electron/desktop-command.mjs';
+
+const read = file => fs.readFileSync(new URL(`../app/electron/${file}`, import.meta.url), 'utf8');
+test('engine annotations use overlay pixels for both endpoints and dimensions', () => {
+  const main = read('main.mjs');
+  for (const scaleFactor of [1,1.25,1.5,1.75,2]) {
+    const bounds = {x:0,y:0,width:1280,height:720};
+    let sent;
+    const target = {getBounds:()=>bounds,isDestroyed:()=>false,webContents:{send:(_,event)=>{sent=event;}}};
+    const ctx = vm.createContext({WINDOWS:true, cursorReady:true, cursorWin:target, pointerRevision:0,
+      screen:{getPrimaryDisplay:()=>({bounds,scaleFactor}),screenToDipPoint:({x,y})=>({x:x/scaleFactor,y:y/scaleFactor})},
+      ensureCursorWindow:()=>target,raiseCursorOverlay(){}});
+    vm.runInContext(main.slice(main.indexOf('function showCursorEvent('),main.indexOf('function startCursorEvents('))
+      .replace('import.meta.dirname','""'),ctx);
+    const expected = {x:1000,y:600,x2:40,y2:80,w:120,h:64};
+    const geom = Object.fromEntries(Object.entries(expected).map(([k,v])=>[k,v*scaleFactor]));
+    ctx.showCursorEvent({op:'annotate',geom,shape:'arrow'});
+    assert.deepEqual({...sent.geom},expected,`scale ${scaleFactor}`);
+  }
+});
+
+test('explicit typing coordinates are never inserted as text', () => {
+  assert.deepEqual(desktopCommand('type at -120, 55: Hello!'),{op:'type',from:{x:-120,y:55},text:'Hello!'});
+  assert.equal(desktopCommand('type "Hello!" into the search field'),undefined);
+  assert.equal(desktopCommand('type Hello!').text,'Hello!');
+  assert.equal(desktopCommand('type at 40,20: Hello!').text,'Hello!');
+});
+
+test('literal overlay requests stay local and preserve punctuation', async () => {
+  process.env.BOB_HOME = fileURLToPath(new URL('./fixtures/',import.meta.url));
+  const {drawingRequest} = await import('../app/server/drawing.ts');
+  for (const [input,area,text] of [
+    ['write on the overlay: Look at this!', 'auto','Look at this!'],
+    ['write “Open file: 3” on the top right of the screen','top-right','Open file: 3'],
+    ['write "Next step" on the overlay','auto','Next step'],
+    ['write on the screen: Meet at 5:30','auto','Meet at 5:30'],
+    ['write on the overlay in the bottom left: مرحبا','bottom-left','مرحبا'],
+    ['write Hello world on the overlay','auto','Hello world'],
+    ['write on the overlay Hello world','auto','Hello world'],
+  ]) {
+    const request=drawingRequest(input);
+    assert.equal(request?.marks?.[0].text,text,input);
+    assert.equal(request.placement.area,area);
+  }
+  assert.equal(drawingRequest('draw a blue arrow on the top right of the screen')?.marks?.[0].shape,'arrow');
+  assert.equal(drawingRequest('draw an arrow next to the Save button'),null);
+  assert.equal(drawingRequest('write "hello" in my document'),null);
+  assert.equal(drawingRequest('write a story about space on the overlay')?.marks,undefined);
+  for (const shape of ['heart','star','triangle','check mark']) {
+    const mark = drawingRequest(`draw a red ${shape} on the left`)?.marks?.[0];
+    assert.ok(mark?.points.length >= 3,shape);
+    assert.equal(mark.color,'red');
+  }
+});
+
+test('repeated notes use free space outside a crowded neighborhood', async () => {
+  const ctx = vm.createContext({window:{},innerWidth:1000,innerHeight:720,
+    matchMedia:()=>({matches:true}),document:{createElement:()=>({getContext:()=>({measureText:s=>({width:s.length*9})})})}});
+  for(const file of ['ink.js','ink-layout.js']) vm.runInContext(read(file),ctx);
+  const occupied = {x:200,y:100,w:510,h:450};
+  const svg = {querySelectorAll:()=>[{dataset:{kind:'text',bounds:JSON.stringify(occupied)}}]};
+  const note = await ctx.window.shyInkLayout.alignAnnotation(svg,{shape:'text',geom:{x:350,y:250},text:'Visible label'});
+  const {x,y,w,h} = ctx.window.shyInk.bounds(note,note.layout);
+  assert.ok(x+w<=200 || x>=710 || y+h<=100 || y>=550);
+});

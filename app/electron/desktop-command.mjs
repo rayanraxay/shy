@@ -10,6 +10,7 @@ const rules = {
   hold: new RegExp(`^hold(?: (?:the )?(?:left )?(?:mouse|button))?(?: for (\\d(?:\\.\\d)?)\\s*(?:s|seconds?))?${optionalPoint}$`, 'i'),
   draw: new RegExp(`^draw (?:an? )?(?:([a-z]+|#[a-f0-9]{3,8}) )?(line|arrow|circle|rectangle|box|highlight|ellipse)${optionalPair}$`, 'i'),
   write: new RegExp(`^(?:write on screen|annotate)(?:\\s+at\\s+${coord}:)?\\s+(.+)$`, 'is'),
+  type: new RegExp(`^type\\s+at\\s+${coord}\\s*:\\s*(.+)$`, 'is'),
 };
 
 export const DESKTOP_HELP = 'Try “click”, “scroll down 3”, “drag” or “type Hello”. Shy will ask you to pick the target. For drawings, try “draw a red arrow”, “write on screen Look here” or “clear overlay”.';
@@ -31,6 +32,11 @@ export function desktopCommand(input) {
   if ((hit = rules.hold.exec(geometry))) return { op: 'hold', ms: Math.round(1000 * Math.max(.1, Math.min(3, Number(hit[1] ?? 1)))), from: at(hit, 2) };
   if ((hit = rules.draw.exec(geometry))) return { op: 'draw', color: hit[1], shape: hit[2].toLowerCase(), from: at(hit, 3), to: at(hit, 5) };
   if ((hit = rules.write.exec(command))) return { op: 'write', from: at(hit, 1), text: hit[3].slice(0, 2200) };
-  if ((hit = /^type\s+(.+)$/is.exec(command))) return { op: 'type', text: hit[1].replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 1000) };
+  const printable = value => value.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 1000);
+  if ((hit = rules.type.exec(command))) return { op:'type', from:at(hit,1), text:printable(hit[3]) };
+  if ((hit = /^type\s+(.+)$/is.exec(command))) {
+    if (!explicitlyDesktop && /^(?:at\s+-?\d+\s*,|in(?:to)? (?:the|my|this) )|\s(?:into|in) (?:the |my |this )?.*?(?:field|box|bar|editor|document|window|app|input|notepad)\b|["”]\s+(?:in|into|on)\s|\s(?:and then|then|and press)\s/i.test(hit[1])) return;
+    return { op:'type', text:printable(hit[1]) };
+  }
   if (explicitlyDesktop) return { op: 'help' };
 }

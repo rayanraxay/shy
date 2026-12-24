@@ -1,0 +1,240 @@
+"""Run with Python 3.13, Pillow and PyInstaller against a trusted Shy engine.
+Only synthetic images and simulated UI Automation and mouse endpoints are used.
+"""
+import runpy
+import sys
+import unittest
+from pathlib import Path
+from types import ModuleType, SimpleNamespace as NS
+from unittest.mock import Mock, patch
+
+from PIL import Image
+from PyInstaller.archive.readers import CArchiveReader
+
+archive = CArchiveReader(sys.argv.pop(1))
+bundle = archive.open_embedded_archive("PYZ.pyz")
+sky = sys.modules["opensky"] = ModuleType("opensky")
+for name in ("screen", "elements", "commands", "actions", "tools", "safety", "agent"):
+    key = "opensky." + name
+    module = sys.modules[key] = ModuleType(key)
+    setattr(sky, name, module)
+    exec(bundle.extract(key), vars(module))
+
+actions = sky.actions
+mouse = actions._BobMouse
+hook = Path(__file__).resolve().parents[1] / "app/opensky-engine/shy-controls.py"
+runpy.run_path(str(hook))
+
+
+class Precision(unittest.TestCase):
+    def setUp(self):
+        self.pos = (15, 19)
+        self.events = []
+        self.now = 0
+        self.moves = []
+
+        def move(x, y):
+            self.pos = (x, y)
+            self.moves.append(self.pos)
+
+        def sleep(seconds):
+            self.now += seconds
+
+        self.enterContext(patch.multiple(actions, _bob_set_pos=move, _bob_get_pos=lambda: self.pos,
+            _user32=Mock(), _bob_notify=Mock(), _bob_mouse=lambda flag: self.events.append((flag, self.pos, self.now))))
+        self.enterContext(patch.object(sky.elements, "make_reader", return_value=None))
+        self.enterContext(patch("time.sleep", sleep))
+        self.pointer = NS(_x=110, _y=120)
+        self.shot = sky.screen.fit(Image.new("RGB", (1600, 900)), 800, -1600, 10)
+        self.ex = Mock()
+        self.reader = Mock()
+        self.box = sky.tools.ToolBox(self.ex, capture=lambda: self.shot, reader=self.reader,
+                                    sleep=sleep, clock=lambda: self.now)
+        self.box.last = self.shot
+
+    def test_click_holds_target_until_release_and_restores(self):
+        mouse.click(self.pointer, 40, 60, clicks=2, interval=.06)
+        self.assertEqual([e[1] for e in self.events], [(40,60)]*4)
+        self.assertGreaterEqual(self.events[1][2] - self.events[0][2], .016)
+        self.assertEqual(self.moves.count((15,19)), 1)
+        self.assertEqual(self.pos, (15,19))
+
+    def test_unreachable_click_and_drag_send_no_button_event(self):
+        with patch.object(actions, "_bob_set_pos", lambda *_: None):
+            for fn in (mouse.click, mouse.dragTo):
+                with self.assertRaises(RuntimeError):
+                    fn(self.pointer, 800, 400)
+                self.assertEqual(self.events, [])
+
+    def test_drag_grabs_before_moving_and_lands_before_release(self):
+        mouse.dragTo(self.pointer, 1510, 720, duration=.3)
+        self.assertEqual([e[1] for e in self.events], [(110,120),(1510,720)])
+        self.assertLessEqual(abs(self.moves[1][0]-110), 10)
+        self.assertGreaterEqual(self.events[1][2], .3)
+        self.assertEqual(self.pos, (15,19))
+
+    def test_drag_releases_on_takeover_without_warping_back(self):
+        def takeover(*_):
+            self.pos = (900,900)
+        with patch("time.sleep", takeover), self.assertRaises(RuntimeError):
+            mouse.dragTo(self.pointer, 650, 720)
+        self.assertEqual([e[0] for e in self.events], [actions._LEFTDOWN,actions._LEFTUP])
+        self.assertEqual(self.pos, (900,900))
+
+    def test_normalized_drag_and_stale_destination(self):
+        self.box.relative = True
+        args = dict(x=125,y=200,x2=750,y2=800)
+        self.assertTrue(self.box.call("drag", args).ok)
+        self.ex.drag.assert_called_once_with(-1400,190,-400,730)
+        self.shot = sky.screen.fit(Image.new("RGB", (1600,900)),800,-1600,10)
+        self.shot.image.paste("white",(570,330,630,390))
+        self.assertFalse(self.box.call("drag",args).ok)
+        self.assertEqual(self.ex.drag.call_count,1)
+
+    def test_unchanged_target_limits_near_duplicate_clicks(self):
+        for i in range(12):
+            self.box.call("click",dict(x=240+i%3,y=210))
+            self.box.shy_target_stale = False  # next model turn
+        self.assertLessEqual(self.ex.click.call_count,2)
+        self.assertGreater(self.ex.click.call_count,0)
+
+    def test_focus_did_not_move_to_named_field(self):
+        self.box.elements = [NS(enabled=True,role="field",live=NS(CurrentHasKeyboardFocus=False))]
+        result = self.box.call("type_text",dict(element=1,text="private draft"))
+        self.ex.type_text.assert_not_called()
+        self.assertFalse(result.ok)
+
+    def test_focus_and_type_in_one_call(self):
+        live = NS(CurrentHasKeyboardFocus=True,CurrentIsPassword=False,CurrentIsEnabled=True)
+        self.box.elements = [NS(enabled=True,role="field",live=live)]
+        self.assertTrue(self.box.call("type_text",dict(element=1,text="Hello!")).ok)
+        self.reader.focus.assert_called_once()
+        self.ex.type_text.assert_called_once_with("Hello!")
+
+    def test_click_then_type_rejects_different_field(self):
+        rect = NS(left=-1500,top=50,right=-1300,bottom=130)
+        field = NS(CurrentHasKeyboardFocus=True,CurrentIsPassword=False,CurrentControlType=50004,
+                   CurrentBoundingRectangle=rect,CurrentIsEnabled=True)
+        self.reader._state.return_value = (NS(GetFocusedElement=lambda:field),None)
+        self.box.call("click",dict(x=600,y=300))
+        result = self.box.call("type_text",dict(text="Hello!"))
+        self.ex.type_text.assert_not_called()
+        self.assertFalse(result.ok)
+
+    def test_quick_dictation_never_swallows_target_or_followup(self):
+        for text in ('type "Hello!" in the search bar','type test into the name field',
+                     'type Hello and press Enter','write hello on the overlay','type at 40,50: hello'):
+            self.assertIsNone(sky.commands.parse(text),text)
+        self.assertEqual(sky.commands.parse("type Hello!").steps,[("type","Hello!")])
+
+    def test_unverified_quick_dictation_is_blocked(self):
+        with self.assertRaises(RuntimeError):
+            sky.commands.run(sky.commands.parse("type Hello!"), self.ex)
+        self.ex.type_text.assert_not_called()
+
+    def test_windows_single_line_text_uses_one_unicode_batch(self):
+        from ctypes import sizeof
+        ex = actions.Executor()
+        text = "Shift! café اردو 🖊"
+        units = text.encode("utf-16-le")
+        def send(count, inputs, size):
+            self.assertEqual(count,len(units))
+            self.assertEqual(size,40)
+            self.assertEqual(sizeof(inputs),size*count)
+            for i in range(0,count,2):
+                self.assertEqual(inputs[i].key.scan,int.from_bytes(units[i:i+2],"little"))
+                self.assertEqual((inputs[i].key.flags,inputs[i+1].key.flags),(4,6))
+            return count
+        actions._user32.SendInput.side_effect = send
+        with patch.object(actions.Executor,"_gui",return_value=Mock()), patch.dict(sys.modules,pyperclip=Mock()):
+            ex.type_text(text)
+        actions._user32.SendInput.assert_called_once()
+
+    def controls(self):
+        self.box.elements = [sky.elements.Element("row","Source",True,(-1490,55,-1430,85)),
+                             sky.elements.Element("row","Target",True,(-420,390,-320,418))]
+
+    def test_drag_between_accessible_controls_uses_physical_centers(self):
+        self.controls()
+        self.box.relative = True
+        self.assertTrue(self.box.call("drag_controls",dict(element=1,destination=2)).ok)
+        self.ex.drag.assert_called_once_with(-1460,70,-370,404)
+        self.assertEqual(self.reader.check.call_count,2)
+        self.assertIn("drag_controls",sky.safety.ACTION_TOOLS)
+
+    def test_stale_accessible_destination_never_drags(self):
+        self.controls()
+        self.reader.check.side_effect = [None,sky.elements.Stale()]
+        self.assertFalse(self.box.call("drag_controls",dict(element=1,destination=2)).ok)
+        self.ex.drag.assert_not_called()
+
+    def test_mark_control_uses_live_bounds(self):
+        self.controls()
+        self.box.overlay = Mock()
+        self.assertTrue(self.box.call("mark_control",dict(element=2,shape="box")).ok)
+        geom = self.box.overlay.annotate.call_args.args[1]
+        self.assertEqual((geom["x"]+geom["w"]/2,geom["y"]+geom["h"]/2),(-370,404))
+        self.assertGreaterEqual(geom["w"],100)
+
+    def test_declined_drag_skips_followup_actions(self):
+        self.controls()
+        task = sky.agent.Agent(None,"test",self.box,confirm=lambda _:False,confirm_all=True)
+        command = NS(function=NS(name="drag_controls",arguments='{"element":1,"destination":2}'))
+        config = Mock()
+        config.read_text.return_value = '{"confirm_all_actions":true}'
+        with patch.dict(sky.safety.needs_review.__globals__, approval_file=config):
+            self.assertFalse(task._run_call(command).ok)
+        self.assertFalse(self.box.call("click",dict(x=5,y=7)).ok)
+        self.ex.drag.assert_not_called()
+        self.ex.click.assert_not_called()
+
+    def test_repeated_accessibility_presses_stop_too(self):
+        self.controls()
+        for _ in range(12):
+            self.box.call("press",dict(element=1))
+            self.box.shy_target_stale = False
+        self.assertEqual(self.reader.press.call_count,2)
+
+    def test_no_control_tools_without_a_reader(self):
+        self.box.reader = None
+        self.assertFalse({"drag_controls","mark_control"} & {s["function"]["name"] for s in self.box.schemas()})
+
+    def test_click_effect_sent_after_restoring_physical_pointer(self):
+        positions = []
+        actions._bob_notify.side_effect = lambda *_: positions.append(self.pos)
+        mouse.click(self.pointer, 500, 600)
+        self.assertTrue(positions)
+        self.assertTrue(all(p==(15,19) for p in positions))
+
+    def test_single_visible_button_uses_invoke_without_moving_mouse(self):
+        self.box.elements = [sky.elements.Element("button","Options",True,(-1420,60,-1380,100))]
+        actions._user32.WindowFromPhysicalPoint.return_value = 9
+        actions._user32.GetAncestor.return_value = 7
+        actions._user32.GetForegroundWindow.return_value = 7
+        self.reader.press.return_value = "invoke"
+        result = self.box.call("click",dict(x=100,y=35))
+        self.assertTrue(result.ok)
+        self.reader.check.assert_called_once()
+        self.reader.press.assert_called_once()
+        self.ex.click.assert_not_called()
+        self.assertFalse(self.moves)
+
+    def test_scroll_over_foreground_window_leaves_mouse_alone(self):
+        actions._user32.WindowFromPhysicalPoint.return_value = 9
+        actions._user32.GetAncestor.return_value = 7
+        actions._user32.GetForegroundWindow.return_value = 7
+        actions._user32.PostMessageW.return_value = 1
+        mouse.scroll(self.pointer,-2,400,500)
+        self.assertEqual(self.moves,[])
+        self.assertEqual(actions._user32.PostMessageW.call_args.args[1],0x020A)
+
+    def test_user_motion_before_press_cancels_automation(self):
+        actions._bob_notify.side_effect = lambda *_: setattr(self,"pos",(505,120))
+        with self.assertRaises(RuntimeError):
+            mouse.click(self.pointer, 100, 400)
+        self.assertFalse(self.events)
+        self.assertEqual(self.pos,(505,120))
+
+
+if __name__ == "__main__":
+    unittest.main()

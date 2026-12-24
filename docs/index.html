@@ -15,63 +15,107 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/shy-light.png" media="(prefers-color-scheme: light)">
   <link rel="icon" href="assets/shy-dark.png" media="(prefers-color-scheme: dark)">
+  <link rel="preload" href="assets/Manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/InstrumentSerif-Italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/shy-motion.css">
   <link rel="stylesheet" href="style.css">
+  <script src="assets/shy-motion.js" defer></script>
+  <script src="site.js" defer></script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Shy","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows; macOS (preview); Debian and Ubuntu (preview)","softwareVersion":"0.0.6","url":"https://rayanraxay.github.io/shy/","downloadUrl":"https://github.com/rayanraxay/shy/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
 </head>
 <body>
-  <header class="wrap nav">
-    <a class="wordmark" href="./"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/shy-dark.png"><img src="assets/shy-light.png" width="38" height="38" alt=""></picture><span>shy<b>.</b></span></a>
-    <nav aria-label="Main"><a href="#how">How it works</a><a href="#screenshots">Screenshots</a><a href="#download">Downloads</a><a href="https://github.com/rayanraxay/shy">GitHub ↗</a></nav>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9.3v9.3H2zm10.7 0H22v9.3h-9.3zM2 12.7h9.3V22H2zm10.7 0H22V22h-9.3z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6.5 6H18v11.5"/></symbol>
+    <symbol id="download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="replay" viewBox="0 0 24 24"><path d="M3.5 10a8.5 8.5 0 1 1 1 6M3.5 4v6h6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.5v15L19 12Z" fill="currentColor"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.5"/></symbol>
+  </svg>
+  <header class="wrap nav" id="top">
+    <a class="wordmark" href="./"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/shy-dark.png"><img src="assets/shy-light.png" width="42" height="42" alt=""></picture>Shy</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#download">Downloads</a>
+      <a class="source" href="https://github.com/rayanraxay/shy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.8-.25.8-.56v-2.16c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.26 3.4.97.1-.75.4-1.26.74-1.55-2.6-.29-5.32-1.29-5.32-5.76 0-1.27.45-2.31 1.2-3.13-.12-.3-.52-1.48.12-3.08 0 0 .98-.32 3.19 1.19a11.2 11.2 0 0 1 5.81 0c2.22-1.51 3.2-1.19 3.2-1.19.64 1.6.24 2.78.12 3.08.75.82 1.2 1.86 1.2 3.13 0 4.49-2.73 5.46-5.33 5.75.42.37.8 1.08.8 2.17v3.15c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
+        GitHub <svg class="external" aria-hidden="true"><use href="#arrow"/></svg>
+      </a>
+    </nav>
   </header>
-  <main class="wrap">
-    <section class="hero">
-      <div>
-        <p class="eyebrow">Open-source voice assistant</p>
-        <h1>You talk.<br>Shy does.</h1>
-        <p class="lede">A Skydive alternative that takes desktop actions on Windows while you watch. Ask in your own words, from a little island that stays close at hand.</p>
-        <a class="button" href="#download">Get Shy ↓</a>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <picture class="landscape" aria-hidden="true">
+        <source media="(prefers-color-scheme: dark)" srcset="assets/dusk.webp">
+        <img src="assets/dawn.webp" fetchpriority="high" width="2560" height="1080" alt="">
+      </picture>
+      <svg class="birds" viewBox="0 0 160 65" aria-hidden="true">
+        <path d="M3 37q8 1 12 6 3-5 11-7M86 12q6 0 11 5 3-5 10-6M54 50q4 0 7 3 2-3 6-4M129 33q6 1 9 5 2-4 8-5"/>
+      </svg>
+      <div class="pitch wrap">
+        <h1 id="headline">You talk. <em>Shy does.</em></h1>
+        <p class="lede">Shy is an open-source Skydive alternative for Windows. Open files, type messages, and switch apps with your voice.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Setup-0.0.6-x64.exe"><svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows</a>
+          <a class="more" href="#download">All downloads <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></a>
+        </div>
       </div>
-      <figure class="product-shot">
-        <img src="assets/screenshots/windows-island.png" width="1140" height="375" alt="Shy’s Windows island with “Open my Downloads folder” in the chat composer">
-        <figcaption>The Windows island · Example request</figcaption>
-      </figure>
-    </section>
-    <section id="screenshots" class="section">
-      <p class="eyebrow">Inside Shy</p>
-      <h2>Make it yours.</h2>
-      <div class="screenshots">
-        <figure class="product-shot">
-          <a href="assets/screenshots/voice-settings.png" aria-label="Open the full-size Voice and mic screenshot"><img src="assets/screenshots/voice-settings.png" width="1470" height="1035" loading="lazy" alt="Voice and mic settings with the speaking voice picker open and filtered to American English"></a>
-          <figcaption>Voice &amp; mic · Find the voice you want.</figcaption>
-        </figure>
-        <figure class="product-shot">
-          <a href="assets/screenshots/desktop-controls.png" aria-label="Open the full-size Controls screenshot"><img src="assets/screenshots/desktop-controls.png" width="1470" height="1035" loading="lazy" alt="Controls showing the editable Ctrl+Shift+Space shortcut, approval settings, and cursor customization"></a>
-          <figcaption>Desktop controls · Choose when Shy asks first.</figcaption>
-        </figure>
+      <div class="demo" role="group" aria-label="Illustrated demo: Ctrl, Shift and Space wake Shy. Say “Open my Downloads folder” and Shy opens it.">
+        <div class="island" aria-hidden="true">
+          <span id="face"></span>
+          <div class="transcript">
+            <span class="keys"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd></span>
+            <span class="request"><span>Open</span> <span>my</span> <span>Downloads</span> <span>folder.</span></span>
+            <span class="result"><svg viewBox="0 0 28 24"><path d="M1 5q0-2 2-2h7l3 3h12q2 0 2 2v11q0 2-2 2H3q-2 0-2-2z" fill="#efa128" stroke="none"/><rect x="1" y="8" width="26" height="13" rx="2.5" fill="#ffcf5c" stroke="none"/></svg>Downloads opened</span>
+          </div>
+          <span class="voice"><i></i><i></i><i></i><i></i><i></i></span>
+          <svg class="done" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></svg>
+        </div>
+        <button class="player" hidden type="button"><svg aria-hidden="true"><use href="#play"/></svg><span>Play demo</span></button>
       </div>
     </section>
-    <section id="how" class="section">
-      <p class="eyebrow">How it works</p>
-      <h2>Less reaching for the mouse.</h2>
-      <ol class="steps">
-        <li><h3>Say what you need.</h3><p>Start with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> on Windows, or set your own shortcut.</p></li>
-        <li><h3>Watch Shy work.</h3><p>Follow along from the island. Choose which desktop actions need your approval.</p></li>
-        <li><h3>Make it yours.</h3><p>Choose your model, transcription provider, reply language, and speaking voice.</p></li>
-      </ol>
+    <section id="how" class="section wrap">
+      <h2>Meet the <em>island.</em></h2>
+      <div class="tour" id="screenshots">
+        <div class="features">
+          <section>
+            <h3><button aria-controls="island-shot"><span>01</span>Talk or type</button></h3>
+            <p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> on Windows and say what you need. Prefer to type? Open the island and write your request.</p>
+          </section>
+          <section>
+            <h3><button aria-controls="voice-shot"><span>02</span>Pick a voice</button></h3>
+            <p>Choose how Shy sounds. Set your transcription language, reply language and speaking voice independently.</p>
+          </section>
+          <section>
+            <h3><button aria-controls="control-shot"><span>03</span>Decide when Shy asks</button></h3>
+            <p>Ask Shy to pause before every action or just the risky ones. You can also change the shortcut and take over with your mouse.</p>
+          </section>
+        </div>
+        <div class="shots" aria-label="Windows screenshots">
+          <a id="island-shot" href="assets/screenshots/windows-island.png">
+            <img src="assets/screenshots/windows-island.png" width="1140" height="375" loading="lazy" alt="Shy’s Windows island with “Open my Downloads folder” in the chat composer">
+          </a>
+          <a id="voice-shot" href="assets/screenshots/voice-settings.png">
+            <img src="assets/screenshots/voice-settings.png" width="1470" height="1035" loading="lazy" alt="Voice and mic settings with the speaking voice picker filtered to American English">
+          </a>
+          <a id="control-shot" href="assets/screenshots/desktop-controls.png">
+            <img src="assets/screenshots/desktop-controls.png" width="1470" height="1035" loading="lazy" alt="Controls showing the editable shortcut, approval policy and cursor settings">
+          </a>
+        </div>
+      </div>
     </section>
-    <section id="download" class="section">
-      <p class="eyebrow">Release 0.0.6</p>
-      <h2>Get Shy.</h2>
+    <section id="download" class="section wrap">
+      <div class="download-title"><h2>Get <em>Shy.</em></h2><a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.6">Release 0.0.6 <svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
       <div class="downloads">
-        <article><h3>Windows</h3><p>Desktop actions, chat, and voice.</p><a class="button" href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Setup-0.0.6-x64.exe">Download x64 .exe</a><small>Unsigned installer</small></article>
-        <article><h3>macOS <span class="badge">Preview</span></h3><p>Chat and cloud voice.</p><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-arm64.zip">Apple Silicon ZIP ↓</a><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-x64.zip">Intel Mac ZIP ↓</a><small>Not notarized</small></article>
-        <article><h3>Linux <span class="badge">Preview</span></h3><p>Chat and cloud voice.</p><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/shy-preview_0.0.6_amd64.deb">Debian / Ubuntu x64 .deb ↓</a><small><code>sudo apt install ./shy-preview_0.0.6_amd64.deb</code></small></article>
+        <article><h3>Windows</h3><p>Desktop control, chat and voice.<small>Unsigned installer</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Setup-0.0.6-x64.exe">Windows x64 EXE <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
+        <article><h3>macOS <small>Preview</small></h3><p>Chat and cloud voice.<small>Unnotarized</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-arm64.zip">Apple Silicon ZIP <svg aria-hidden="true"><use href="#download-icon"/></svg></a><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-x64.zip">Intel Mac ZIP <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
+        <article><h3>Linux <small>Preview</small></h3><p>Chat and cloud voice.<small><code>sudo apt install ./shy-preview_0.0.6_amd64.deb</code></small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/shy-preview_0.0.6_amd64.deb">Debian / Ubuntu x64 DEB <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
       </div>
-      <p class="note">Mac and Linux previews don’t include desktop control and haven’t been run-tested on their target platforms. <a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.6">Release notes, setup, and checksums ↗</a></p>
+      <p class="note">Desktop control is Windows-only. The macOS and Linux previews haven’t been tested on those systems. <a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.6">Setup and checksums <svg aria-hidden="true"><use href="#arrow"/></svg></a></p>
     </section>
   </main>
-  <footer class="wrap footer"><span>Shy · Independent and open source.</span><span>Built on <a href="https://github.com/Souravdey777/notchling">Notchling</a> and <a href="https://github.com/Abhishek764/opensky">OpenSky</a>.</span></footer>
+  <footer class="wrap footer"><a href="#top">Shy ↑</a><span>Made by <a href="https://github.com/rayanraxay">rayanraxay</a> with <a href="https://github.com/Souravdey777/notchling">Notchling</a> and <a href="https://github.com/Abhishek764/opensky">OpenSky</a>.</span></footer>
 </body>
 </html>

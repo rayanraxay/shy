@@ -2,6 +2,25 @@ node_modules/
 __pycache__/
 .env
 .env.*
+.npmrc
+.netrc
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.json
+secrets.json
+
+# Local Shy settings can contain provider credentials and personal paths.
+config.json
+!/app/config.json
+custom-provider.json
+speech-provider.json
+voice-settings.json
+shy-data-location.json
+cursor-settings.json
+pc-audio.json
+window.json
 *.log
 *.tmp
 *.bak

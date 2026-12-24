@@ -28,11 +28,8 @@ function findEngine(): string {
   // virtual pointer so the user's real cursor is never moved).
   const bundled = path.join(import.meta.dirname, '..', 'opensky-engine', 'opensky-engine.exe');
   if (fs.existsSync(bundled)) return bundled;
-  const roots = [
-    'H:\\Apps\\OpenSky',
-    path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'OpenSky'),
-    'C:\\Program Files\\OpenSky',
-  ];
+  const roots = [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'OpenSky')];
+  if (process.env.LOCALAPPDATA) roots.unshift(path.join(process.env.LOCALAPPDATA, 'Programs', 'OpenSky'));
   for (const root of roots) {
     try {
       const versions = fs.readdirSync(root).filter((name) => /^app-/.test(name)).sort().reverse();
@@ -42,7 +39,7 @@ function findEngine(): string {
       }
     } catch { /* try the next place */ }
   }
-  return 'H:\\Apps\\OpenSky\\app-0.3.0\\resources\\opensky-engine\\opensky-engine.exe';
+  return bundled;
 }
 
 function configStamp(): string {
@@ -401,7 +398,7 @@ class OpenSkyBridge {
     const custom = readCustomProvider(HOME);
     if (!custom) throw new Error('Choose a provider in Shy Settings → Models.');
     const enginePath = findEngine();
-    if (!fs.existsSync(enginePath)) throw new Error(`OpenSky engine not found at ${enginePath}`);
+    if (!fs.existsSync(enginePath)) throw new Error('OpenSky engine missing. Reinstall Shy or set OPENSKY_ENGINE to the engine executable.');
     this.stamp = configStamp();
 
     this.proxy = new SignatureProxy(custom.url, custom.apiKey);

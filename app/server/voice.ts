@@ -21,7 +21,7 @@ export function modelPath(): string | undefined {
   if (process.env.BOB_WHISPER_MODEL) return process.env.BOB_WHISPER_MODEL;
   let preferred = '';
   try { preferred = fs.readFileSync(path.join(HOME, 'whisper-model.txt'), 'utf8').trim(); } catch { /* not chosen yet */ }
-  if (preferred === 'bundled') return WINDOWS && fs.existsSync(BUNDLED) ? BUNDLED : undefined;
+  if (preferred === 'bundled' && WINDOWS) return fs.existsSync(BUNDLED) ? BUNDLED : undefined;
   if (preferred && /^ggml-.*\.bin$/.test(preferred) && fs.existsSync(path.join(MODELS, preferred))) return path.join(MODELS, preferred);
   let userModel: string | undefined;
   try { userModel = fs.readdirSync(MODELS).filter((f) => /^ggml-.*\.bin$/.test(f)).sort()[0]; } catch { /* no user models */ }

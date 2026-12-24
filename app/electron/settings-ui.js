@@ -358,7 +358,8 @@ function renderAsr(state) {
   asrStateCache = state;
   const activeEntry = (state.models || []).find((m) => m.active);
   $('asrActive').textContent = activeEntry ? activeEntry.name : (state.active || 'none');
-  $('asrCli').textContent = state.cliReady ? '' : 'Whisper engine missing from the Shy install';
+  $('asrCli').textContent = state.cliReady ? '' : api.platform === 'win32' ? 'Whisper engine missing from the Shy install'
+    : 'For local speech, install whisper-cli from whisper.cpp and reopen Shy. You can also choose a transcription provider.';
   $('asrStore').textContent = state.modelsDir ? `Saved in ${state.modelsDir}` : '';
   const box = $('asrModels');
   box.replaceChildren();

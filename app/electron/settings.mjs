@@ -140,7 +140,12 @@ export function activeGroqProviders(home) {
 }
 
 const WHISPER_DIR = path.join(import.meta.dirname, '..', 'whisper');
-const WHISPER_CLI = path.join(WHISPER_DIR, 'whisper-cli.exe');
+const WHISPER_CLI = process.platform === 'win32' ? path.join(WHISPER_DIR, 'whisper-cli.exe') :
+  ['/opt/homebrew/bin','/usr/local/bin',...(process.env.PATH || '').split(path.delimiter)]
+    .filter(dir=>path.isAbsolute(dir)).map(dir=>path.join(dir,'whisper-cli'))
+    .find(file=>{try { fs.accessSync(file,fs.constants.X_OK); return true; } catch { return false; }}) || '';
+const whisperMissing = process.platform === 'win32' ? 'whisper-cli.exe is missing from the Shy install.'
+  : 'Install whisper-cli from whisper.cpp and reopen Shy, or choose a transcription provider.';
 const BUNDLED_MODEL = path.join(WHISPER_DIR, 'ggml-tiny-q5_1.bin');
 const SAMPLE_WAV = path.join(WHISPER_DIR, 'test-sample.wav');
 
@@ -361,11 +366,11 @@ export function providerSettings(home, activate, hooks = {}) {
     if (process.env.BOB_WHISPER_MODEL) return `env:${path.basename(process.env.BOB_WHISPER_MODEL)}`;
     let preferred = '';
     try { preferred = fs.readFileSync(prefFile, 'utf8').trim(); } catch { /* not chosen yet */ }
-    if (preferred === 'bundled') return 'bundled';
+    if (preferred === 'bundled' && fs.existsSync(BUNDLED_MODEL)) return 'bundled';
     if (preferred && /^ggml-.*\.bin$/.test(preferred) && fs.existsSync(path.join(modelsDir, preferred))) return preferred;
     let first = '';
     try { first = fs.readdirSync(modelsDir).filter((f) => /^ggml-.*\.bin$/.test(f)).sort()[0] || ''; } catch { /* no folder */ }
-    return first || 'bundled';
+    return first || (fs.existsSync(BUNDLED_MODEL) ? 'bundled' : '');
   }
 
   function asrState() {
@@ -398,7 +403,7 @@ export function providerSettings(home, activate, hooks = {}) {
         });
       }
     } catch { /* no models folder yet */ }
-    return { active, models, cliReady: fs.existsSync(WHISPER_CLI), modelsDir };
+    return { active, models: models.filter(m=>!m.bundled || m.installed), cliReady: fs.existsSync(WHISPER_CLI), modelsDir };
   }
 
   async function downloadAsrModel(entry, onProgress) {
@@ -450,7 +455,7 @@ export function providerSettings(home, activate, hooks = {}) {
       const started = Date.now();
       execFile(WHISPER_CLI,
         ['-m', modelPath, '-f', wavFile, '-nt', '-np', '-sns', '-l', language, '-ng', '-t', '4'],
-        { cwd: WHISPER_DIR, timeout: 120_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+        { cwd: path.dirname(WHISPER_CLI), timeout: 120_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
         (error, stdout, stderr) => {
           if (error) return reject(new Error(String(stderr || error.message).slice(-300).trim()));
           const text = String(stdout).replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
@@ -758,7 +763,7 @@ export function providerSettings(home, activate, hooks = {}) {
     if (!authorized(event)) return { ok: false, error: 'Settings are unavailable.' };
     const id = String(request?.id || '').trim();
     const modelPath = id === 'bundled' ? BUNDLED_MODEL : path.join(modelsDir, id);
-    if (!fs.existsSync(WHISPER_CLI)) return { ok: false, error: 'whisper-cli.exe is missing from the Shy install.' };
+    if (!fs.existsSync(WHISPER_CLI)) return { ok: false, error: whisperMissing };
     if (!fs.existsSync(modelPath)) return { ok: false, error: 'Download that model first.' };
     if (!fs.existsSync(SAMPLE_WAV)) return { ok: false, error: 'The test audio sample is missing.' };
     try { return await runWhisper(modelPath); } catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
@@ -778,9 +783,9 @@ export function providerSettings(home, activate, hooks = {}) {
       const id = chosen;
       const modelPath = id === 'bundled' ? BUNDLED_MODEL : path.join(modelsDir, id);
       if (!fs.existsSync(modelPath)) return { ok: false, error: 'Download the active transcription model first.' };
-      if (!fs.existsSync(WHISPER_CLI)) return { ok: false, error: 'whisper-cli.exe is missing from the Shy install.' };
+      if (!fs.existsSync(WHISPER_CLI)) return { ok: false, error: whisperMissing };
       const tmp = path.join(os.tmpdir(), `bob-whisper-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.wav`);
-      fs.writeFileSync(tmp, bytes);
+      fs.writeFileSync(tmp, bytes,{mode:0o600,flag:'wx'});
       const language = /\.en[.-]/.test(path.basename(modelPath)) || id === 'bundled' ? 'en' : 'auto';
       try {
         const result = await runWhisper(modelPath, tmp, language);

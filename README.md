@@ -8,11 +8,9 @@
 <h1 align="center">Shy</h1>
 <p align="center"><strong>You talk. Shy does.</strong></p>
 <p align="center">An open-source Skydive alternative for voice-controlled desktop tasks on Windows, macOS and Linux.</p>
-<p align="center"><a href="https://rayanraxay.github.io/shy/">Website</a> · <a href="https://rayanraxay.github.io/shy/assets/shy-demo.mp4">Watch the 12-second demo with sound</a> · <a href="https://github.com/rayanraxay/shy/releases/latest">Download Shy</a> · <a href="https://github.com/rayanraxay/shy/issues">Report a problem</a></p>
+<p align="center"><a href="https://rayanraxay.github.io/shy/">Website</a> · <a href="https://github.com/rayanraxay/shy/releases/latest">Download Shy</a> · <a href="https://github.com/rayanraxay/shy/issues">Report a problem</a></p>
 
-<p align="center">
-  <img src="docs/assets/screenshots/windows-island.png" width="840" alt="Shy's Windows island with a sample Downloads request in the chat composer">
-</p>
+https://github.com/user-attachments/assets/25ff8939-4ea8-4be1-bd54-3a2a798b283c
 
 ## A small island for hands-free work
 

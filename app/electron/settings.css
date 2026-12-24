@@ -39,7 +39,7 @@ input:not([type=checkbox], [type=range]):focus,select:focus,textarea:focus,:is(#
   transform:rotate(45deg);
 }
 :is(#modelPopup,#voicePopup,.search-popup) {
-  inset:auto;margin:0;padding:0;overflow:hidden;max-height:min(330px,55vh);
+  position:fixed;inset:auto;margin:0;padding:0;overflow:hidden;max-height:min(330px,55vh);
   color:var(--ink);background:var(--popup);border:1px solid var(--edge);border-radius:12px;box-shadow:0 10px 28px #0004;
 }
 :is(#modelPopup,#voicePopup,.search-popup):popover-open {display:flex;flex-direction:column}

@@ -123,17 +123,19 @@ function positionModelPopup() {
   positionPickerPopup(modelPopup, modelPicker);
 }
 
-function positionPickerPopup(popup, picker) {
-  if (!popup.matches(':popover-open')) return;
+function positionPickerPopup(popup, picker, opening = false) {
+  if (!opening && !popup.matches(':popover-open')) return;
   const anchor = picker.getBoundingClientRect();
-  const below = innerHeight - anchor.bottom - 12;
-  const above = anchor.top - 12;
+  const gap = 5;
+  const below = innerHeight - anchor.bottom - gap - 12;
+  const above = anchor.top - gap - 12;
   const opensUp = below < 240 && above > below;
   const width = Math.min(innerWidth - 24, Math.max(300, anchor.width));
   popup.style.width = `${width}px`;
-  popup.style.maxHeight = `${Math.min(330, innerHeight * .55, opensUp ? above : below)}px`;
+  popup.style.maxHeight = `${Math.max(0, Math.min(330, innerHeight * .55, opensUp ? above : below))}px`;
   popup.style.left = `${Math.max(12, Math.min(anchor.left, innerWidth - width - 12))}px`;
-  popup.style.top = `${opensUp ? anchor.top - popup.offsetHeight - 5 : anchor.bottom + 5}px`;
+  popup.style.top = opensUp ? 'auto' : `${anchor.bottom + gap}px`;
+  popup.style.bottom = opensUp ? `${innerHeight - anchor.top + gap}px` : 'auto';
 }
 
 function pickModel(id) {
@@ -165,11 +167,14 @@ function renderModelResults() {
   positionModelPopup();
 }
 
-modelPopup.addEventListener('toggle', event => {
+modelPopup.addEventListener('beforetoggle', event => {
   if (event.newState !== 'open') return;
   modelFilter.value = '';
   renderModelResults();
-  modelFilter.focus();
+  positionPickerPopup(modelPopup, modelPicker, true);
+});
+modelPopup.addEventListener('toggle', event => {
+  if (event.newState === 'open') modelFilter.focus({ preventScroll: true });
 });
 modelFilter.addEventListener('input', renderModelResults);
 modelPopup.addEventListener('keydown', event => {
@@ -807,11 +812,14 @@ function renderVoiceResults() {
   positionVoicePopup();
 }
 
-voicePopup.addEventListener('toggle', event => {
+voicePopup.addEventListener('beforetoggle', event => {
   if (event.newState !== 'open') return;
   voiceFilter.value = '';
   renderVoiceResults();
-  voiceFilter.focus();
+  positionPickerPopup(voicePopup, voicePicker, true);
+});
+voicePopup.addEventListener('toggle', event => {
+  if (event.newState === 'open') voiceFilter.focus({ preventScroll: true });
 });
 voiceFilter.addEventListener('input', renderVoiceResults);
 voicePopup.addEventListener('click', event => {

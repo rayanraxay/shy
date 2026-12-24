@@ -1,6 +1,6 @@
 {
   "name": "shy-windows",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Shy, a friendly companion in your PC's island: watches sessions, uses your PC, talks and types what you say",
   "license": "MIT",
   "type": "module",

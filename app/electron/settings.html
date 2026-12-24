@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; media-src blob:; style-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'">
   <title>Shy Settings</title>
   <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="../island/assets/shy-motion.css">
 </head>
 <body>
   <header>Shy Settings</header>
@@ -38,6 +39,7 @@
           <p id="approvalHint" class="hint" aria-live="polite"></p>
           <label id="acceptRow" class="check" hidden><span>I understand Shy can act without asking.</span><input type="checkbox" id="acceptAuto"></label>
         </div>
+        <div id="windowsInput">
         <h2>Mouse and keyboard</h2>
         <label class="check">Show Shy’s cursor<input type="checkbox" id="cursorEnabled"></label>
         <label class="check">Show click effect<input type="checkbox" id="cursorClickEffect"></label>
@@ -63,6 +65,7 @@
           <label>Seconds per move<input id="osSpeed" type="number" min="0" max="2" step="0.01"></label>
           <label>Step limit per task<input id="osSteps" type="number" min="1" max="60" step="1"></label>
         </div>
+        </div>
         <div class="row save"><button id="saveBehaviour" class="primary" disabled>Save controls</button><span id="behaviourStatus" class="status"></span></div>
         <h2>Appearance</h2>
         <label for="islandBackground">Island background</label>
@@ -75,6 +78,47 @@
           <option value="midnight">Midnight blue</option>
         </select>
         <p id="islandBackgroundStatus" class="hint" aria-live="polite">Changes apply immediately.</p>
+        <section id="motion" aria-labelledby="motionTitle">
+          <div class="motion-heading">
+            <span id="motionPreview" aria-hidden="true"></span>
+            <div class="grow"><h2 id="motionTitle">Shy animations</h2>
+              <p id="motionStatus" class="hint" aria-live="polite">Changes apply immediately.</p>
+            </div>
+            <input type="checkbox" aria-label="Animate Shy" data-motion="enabled" disabled>
+          </div>
+          <fieldset id="motionOptions" disabled>
+            <label class="check">Blinking<input type="checkbox" data-motion="blink"></label>
+            <fieldset id="blinkOptions" class="pair">
+              <div>
+                <div class="voice-delay-heading">
+                  <label for="blinkEvery">Blink every</label>
+                  <span class="range-value" id="blinkEveryValue" aria-hidden="true"></span>
+                </div>
+                <input id="blinkEvery" type="range" class="settings-slider" data-motion="blinkEvery" min="1" max="15" step=".5">
+              </div>
+              <label>Blink duration<select data-motion="blinkMs">
+                <option value="120">Quick · 0.12 s</option>
+                <option value="200">Natural · 0.2 s</option>
+                <option value="320">Slow · 0.32 s</option>
+              </select></label>
+            </fieldset>
+            <label class="check">Idle movements<input type="checkbox" data-motion="idle"></label>
+            <fieldset id="idleOptions">
+              <div class="voice-delay-heading">
+                <label for="idleEvery">Move every</label>
+                <span class="range-value" id="idleEveryValue" aria-hidden="true"></span>
+              </div>
+              <input id="idleEvery" type="range" class="settings-slider" data-motion="idleEvery" min="3" max="15" step="1">
+              <div class="gesture-list">
+                <label class="check">Tilt head<input type="checkbox" data-motion="tilt"></label>
+                <label class="check">Nod<input type="checkbox" data-motion="nod"></label>
+                <label class="check">Bounce<input type="checkbox" data-motion="bounce"></label>
+                <label class="check">Look around<input type="checkbox" data-motion="glance"></label>
+              </div>
+            </fieldset>
+          </fieldset>
+          <button type="button" id="resetMotion" disabled>Reset animations</button>
+        </section>
         <h2>Storage</h2>
         <label>Shy data folder<input id="dataFolder" readonly></label>
         <div class="row"><button id="chooseDataFolder" type="button">Change data folder…</button></div>
@@ -264,6 +308,7 @@
       </section>
     </main>
   </div>
+  <script src="../island/assets/shy-motion.js"></script>
   <script src="settings-ui.js"></script>
 </body>
 </html>

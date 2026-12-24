@@ -78,6 +78,20 @@ input[type=checkbox]::before {content:"";display:block;width:16px;height:16px;ba
 input[type=checkbox]:checked {background:var(--accent);border-color:var(--accent)}
 input[type=checkbox]:checked::before {transform:translateX(16px);background:var(--on-accent)}
 .voice-delay {margin-top:20px}
+#motion {margin-top:24px}
+#motion fieldset {padding:0;min-width:0;border:0;margin:0}
+#motion #blinkOptions, #motion #idleOptions {margin-top:14px}
+#motion :is(input,select):disabled {cursor:default;opacity:.5}
+.motion-heading {display:flex;align-items:center;gap:14px;padding-bottom:12px;border-bottom:1px solid var(--edge)}
+.motion-heading h2,.motion-heading .hint {margin:0}
+#motionPreview {display:block;width:64px;height:64px;flex:none}
+#motionPreview:not(.shy-animated) {background:url(../island/assets/shy-dark.png) center / cover}
+@media (prefers-color-scheme:light) {
+  #motionPreview:not(.shy-animated) {background-image:url(../island/assets/shy-light.png)}
+}
+.gesture-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+@media (max-width:460px) { .gesture-list {grid-template-columns:1fr} }
+#resetMotion {margin-top:14px}
 .voice-delay-heading,.voice-delay-labels,.speech-heading {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .range-value {border-radius:6px;background:var(--field);color:var(--ink);padding:3px 8px;font-size:13px;font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}
 .voice-delay-labels {color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}

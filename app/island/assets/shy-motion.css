@@ -1,0 +1,27 @@
+.shy-animated {
+  display: block;
+  overflow: hidden;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff, #dfdfdd);
+  box-shadow: inset 0 0 0 1px #0001;
+  --shy-head: url("shy-head-light.png");
+  --shy-eye: #1c3548;
+}
+@media (prefers-color-scheme: dark) {
+  .shy-animated {
+    background: linear-gradient(145deg, #303032, #121214);
+    box-shadow: inset 0 0 0 1px #fff1;
+    --shy-head: url("shy-head-dark.png");
+    --shy-eye: #faf1df;
+  }
+}
+.shy-animated .shy-head {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--shy-head) center / contain no-repeat;
+  transform-origin: 50% 58%;
+  pointer-events: none;
+}
+.shy-head svg { display: block; width: 100%; height: 100%; fill: var(--shy-eye) }
+.shy-head .eyelids { transform-box: fill-box; transform-origin: center }

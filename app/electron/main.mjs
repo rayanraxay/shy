@@ -5,9 +5,10 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import readline from 'node:readline';
 import { menuItems } from './menu.mjs';
-import { activeGroqProviders, ISLAND_BACKGROUNDS, providerSettings, readCursorSettings } from './settings.mjs';
+import { activeGroqProviders, ISLAND_BACKGROUNDS, motionSettings, providerSettings, readCursorSettings } from './settings.mjs';
 import { readCustomProvider } from '../server/custom-provider.ts';
 import { windowsDesktop } from './windows-desktop.mjs';
+import { connectDesktop } from './desktop-tasks.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,7 +30,7 @@ function usesDarkTaskbar() {
   return nativeTheme.shouldUseDarkColors;
 }
 const themeIconName = (ext) => `shy-${usesDarkTaskbar() ? 'dark' : 'light'}.${ext}`;
-const windowIconPath = () => iconFile(WINDOWS ? `shy-taskbar-bot-${usesDarkTaskbar() ? 'dark' : 'light'}.ico` : themeIconName('ico'));
+const windowIconPath = () => iconFile(WINDOWS ? `shy-taskbar-bot-${usesDarkTaskbar() ? 'dark' : 'light'}.ico` : themeIconName('png'));
 const shyAppId = 'rayanraxay.Shy';
 function applyWindowIcon(window) {
   const icon = windowIconPath();
@@ -156,7 +157,8 @@ async function displayThumbnail(display, maxEdge) {
   const sources = await desktopCapturer.getSources({
     types: ['screen'], thumbnailSize: { width: Math.round(display.size.width * thumb), height: Math.round(display.size.height * thumb) },
   });
-  const image = sources.find(entry => entry.display_id === String(display.id))?.thumbnail;
+  const image = (sources.find(entry => entry.display_id === String(display.id))
+    ?? (!WINDOWS && sources.length === 1 && screen.getAllDisplays().length === 1 ? sources[0] : undefined))?.thumbnail;
   if (image && !image.isEmpty()) return image;
 }
 const post = (route, body, signal) => fetch(`${URL}${route}`, { method: 'POST', body: JSON.stringify(body), signal });
@@ -171,7 +173,13 @@ const openSettings = providerSettings(BOB_HOME, () => chooseProvider('custom'), 
   setTalkShortcut,
   windowIcon: windowIconPath,
   applyWindowIcon,
-  getPrefs: () => ({ speak: prefs.speak === true, muted: prefs.muted === true, islandBackground: prefs.islandBackground }),
+  getPrefs: () => ({ speak: prefs.speak === true, muted: prefs.muted === true, islandBackground: prefs.islandBackground, motion: prefs.motion }),
+  setMotion: motion => {
+    const previous = prefs.motion;
+    prefs.motion = motion;
+    try { save(); } catch (error) { prefs.motion = previous; throw error; }
+    applyMotion();
+  },
   setPref: (key, value) => {
     if (key !== 'speak' && key !== 'muted' && !(key === 'islandBackground' && ISLAND_BACKGROUNDS.includes(value))) return;
     const previous = prefs[key];
@@ -318,7 +326,8 @@ function showCursorEvent(event) {
   }
   const send = () => {
     if (target.isDestroyed() || (pointer && (!cursorEnabled || revision !== pointerRevision)) || (clicked && !clickEffect)) return;
-    target.webContents.send('cursor:event', event);
+    // A pulse also moves the pointer. Apply the current setting when the overlay is ready.
+    target.webContents.send('cursor:event', pointer ? { ...event, clickEffect } : event);
     if (!['hide','hidePointer','clearOverlay','style','removeMarks'].includes(event.op)) {
       raiseCursorOverlay(target, event.op === 'point' || event.op === 'pulse');
     }
@@ -466,7 +475,7 @@ function createWindow() {
     resizable: false, movable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
     alwaysOnTop: true, show: false, enableLargerThanScreen: true, // may sit over the menu bar
     acceptFirstMouse: true, // one click on the island should act, not just focus this window
-    ...(LINUX ? { title: 'Shy Preview', height: 390, skipTaskbar: false, movable: true, alwaysOnTop: false } : {}),
+    ...(LINUX ? { title: 'Shy', height: 390, skipTaskbar: false, movable: true, alwaysOnTop: false } : {}),
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       ...(WINDOWS ? { autoplayPolicy: 'no-user-gesture-required' } : {}),
@@ -484,6 +493,7 @@ function createWindow() {
   screen.on('display-removed', place);
   win.webContents.on('context-menu', () => openMenu((m) => m.popup({ window: win })));
   win.webContents.on('did-finish-load', () => {
+    applyMotion();
     dragged = point = undefined;
     place();
     if (!LINUX) win.setIgnoreMouseEvents(true, { forward: true });
@@ -513,6 +523,12 @@ function createWindow() {
   win.webContents.on('did-fail-load', () => setTimeout(() => win.loadURL(URL), 1000));
   win.once('ready-to-show', () => win.showInactive());
   win.loadURL(URL);
+}
+
+function applyMotion() {
+  if (!win || win.isDestroyed()) return;
+  const motion = JSON.stringify(motionSettings(prefs.motion));
+  win.webContents.executeJavaScript(`window.shyFace?.set(${motion})`).catch(() => {});
 }
 
 function applyPrefs() {
@@ -592,11 +608,10 @@ async function toggleMic() {
   post('notice', { bubble: now > 0 ? 'mic muted' : 'mic on' }).catch(() => {});
 }
 
-/** Microphone and camera from macOS itself; Accessibility and screen from the server's helper (they belong to it). */
-function permissions(server = {}) {
+function permissions() {
   if (!MAC) return {};
   const media = (kind) => systemPreferences.getMediaAccessStatus(kind) === 'granted';
-  return { microphone: media('microphone'), accessibility: server.accessibility, screen: server.screen, camera: media('camera') };
+  return { microphone: media('microphone'), accessibility: systemPreferences.isTrustedAccessibilityClient(false), screen: media('screen'), camera: media('camera') };
 }
 const PANES = { microphone: 'Privacy_Microphone', accessibility: 'Privacy_Accessibility', screen: 'Privacy_ScreenCapture', camera: 'Privacy_Camera' };
 async function allow(kind) {
@@ -682,7 +697,7 @@ const ACTIONS = {
   open: (url) => shell.openExternal(url),
   report: () => shell.openExternal(`https://github.com/rayanraxay/shy/issues/new?${new URLSearchParams({
     template: 'bug_report.yml', version: app.getVersion(),
-    macos: `${WINDOWS ? 'Windows' : 'macOS'} ${process.getSystemVersion()}`,
+    macos: `${WINDOWS ? 'Windows' : MAC ? 'macOS' : 'Linux'} ${process.getSystemVersion()}`,
   })}`),
   log: () => shell.openPath(path.join(BOB_HOME, 'app.log')),
   lab: () => shell.openExternal(`${URL}?lab`),
@@ -699,7 +714,7 @@ async function openMenu(show) {
   ]);
   show(Menu.buildFromTemplate(menuItems({
     version: app.getVersion(), update, listening, micMuted: mic === 0, micFixed: Number.isNaN(mic), visible: win.isVisible(),
-    track: now.track ?? null, focusEnds: now.focusEnds ?? 0, prefs, perms: permissions(now.perms), windows: WINDOWS, talkShortcut,
+    track: now.track ?? null, focusEnds: now.focusEnds ?? 0, prefs, perms: permissions(), windows: WINDOWS, linux: LINUX, talkShortcut,
     customProvider: readCustomProvider(BOB_HOME)?.name,
   }, ACTIONS)));
 }
@@ -764,6 +779,7 @@ if (primary && app.isPackaged) {
       env: { ...nodeEnv, BOB_WEB_ROOT: path.join(app.getAppPath(), 'island') },
     });
     const child = server;
+    if (!WINDOWS) connectDesktop(child, () => win, displayThumbnail);
     child.on('message', message => {
       if (message?.kind === 'shy-speech-ready') sendSpeechProvider();
       if (message?.kind === 'shy-cleanup-screenshot' && typeof message.id === 'string') void sendCleanupScreenshot(child, message.id, message.purpose);
@@ -804,6 +820,7 @@ app.whenReady().then(() => {
   });
   if (WINDOWS) setInterval(refreshThemeIcons, 15_000).unref();
   createWindow();
+  if (process.argv.includes('--settings')) openSettings();
   if (!WINDOWS) {
     globalShortcut.register('CommandOrControl+Alt+S', () => openSettings());
     globalShortcut.register('CommandOrControl+Alt+Space', () => talk('openChat'));

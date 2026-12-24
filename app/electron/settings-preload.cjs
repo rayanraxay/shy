@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('bobSettings', {
+  platform: process.platform,
   read: () => ipcRenderer.invoke('provider-settings:read'),
   saveProvider: (profile) => ipcRenderer.invoke('provider-settings:save', profile),
   models: (request) => ipcRenderer.invoke('settings:models', request),
@@ -16,6 +17,7 @@ contextBridge.exposeInMainWorld('bobSettings', {
   dataFolder: () => ipcRenderer.invoke('settings:data-folder'),
   openskySave: (patch) => ipcRenderer.invoke('settings:opensky-save', patch),
   islandBackground: (value) => ipcRenderer.invoke('settings:island-background', value),
+  motion: value => ipcRenderer.invoke('settings:motion', value),
   asrState: () => ipcRenderer.invoke('settings:asr-state'),
   speechGet: () => ipcRenderer.invoke('settings:speech-get'),
   speechSave: (config) => ipcRenderer.invoke('settings:speech-save', config),

@@ -1261,9 +1261,75 @@ islandBackground.addEventListener('change', async () => {
     islandBackground.disabled = false;
   }
 });
+const preview = new ShyFace($('motionPreview'));
+const motionInputs = [...$('motion').querySelectorAll('[data-motion]')];
+let savedMotion;
+
+function showTiming(input) {
+  const n = input.valueAsNumber;
+  const range = input.id === 'idleEvery' ? `${n - 1}–${n + 1}` : String(n);
+  $(`${input.id}Value`).textContent = `${range} s`;
+  input.setAttribute('aria-valuetext', `${range} seconds`);
+  renderRangeProgress(input);
+}
+
+function showMotion(cfg) {
+  if (!cfg) {
+    setStatus('motionStatus', 'Quit Shy from the tray and reopen it to load the animation controls.', true);
+    return;
+  }
+  savedMotion = cfg;
+  const enabled = cfg.enabled ?? !preview.reduced.matches;
+  for (const field of motionInputs) {
+    const key = field.dataset.motion;
+    field.disabled = false;
+    if (field.type === 'checkbox') field.checked = key === 'enabled' ? enabled : cfg[key];
+    else field.value = cfg[key];
+    if (field.type === 'range') showTiming(field);
+  }
+  $('motionOptions').disabled = !enabled;
+  $('blinkOptions').disabled = !cfg.blink;
+  $('idleOptions').disabled = !cfg.idle;
+  $('resetMotion').disabled = false;
+  setStatus('motionStatus', enabled ? 'Changes apply immediately.' :
+    cfg.enabled == null ? 'Paused by your system’s reduced motion setting.' : 'Animations are off.');
+  preview.set(cfg);
+}
+
+async function saveMotion(field) {
+  const key = field?.dataset.motion;
+  const next = key ? { ...savedMotion, [key]: field.type === 'checkbox' ? field.checked : Number(field.value) } : {};
+  try {
+    const result = await api.motion(next);
+    if (!result?.ok) throw new Error(result?.error || 'Could not save animations.');
+    showMotion(result.motion);
+    if (key) preview.play(key.startsWith('blink') ? 'blink' : key);
+  } catch (error) {
+    showMotion(savedMotion);
+    setStatus('motionStatus', error.message, true);
+  }
+}
+for (const field of motionInputs) {
+  if (field.type === 'range') field.addEventListener('input', () => showTiming(field));
+  field.addEventListener('change', () => saveMotion(field));
+}
+$('resetMotion').addEventListener('click', () => saveMotion());
+preview.reduced.addEventListener('change', () => showMotion(savedMotion));
+
+const nativeDesktop = ['linux','darwin'].includes(api.platform);
+if (nativeDesktop) {
+  $('windowsInput').hidden = true;
+  $('talkShortcutStatus').textContent = 'Click the field and press your preferred key combination.';
+  $('approval').querySelector('[value=auto]').textContent = 'Allow direct commands';
+}
 function showApproval() {
   const value = $('approval').value;
-  $('approvalHint').textContent = {
+  $('approvalHint').textContent = nativeDesktop ? ({
+    risky:'Review websites and new folders. Direct requests to open apps and folders run immediately.',
+    every:'Review every desktop action.',
+    auto:'Direct requests to open apps, folders, websites or create folders run immediately.',
+  }[value] + ' Screen sharing, model actions and mouse or keyboard input always require approval. ' +
+    (api.platform === 'darwin' ? 'Allow Accessibility for input and Screen Recording for visual tasks.' : 'Mouse, keyboard and visual tasks require an X11 session.')) : {
     risky: 'Review tab closures and actions flagged as risky, such as sending a message.',
     every: 'Review each desktop action before Shy carries it out.',
     auto: 'Shy can close tabs, send messages or delete files without asking. Windows and website prompts still apply.',
@@ -1281,6 +1347,7 @@ function loadBehaviour(state) {
   shortcutInput.value = (state.talkShortcut ?? 'CommandOrControl+Shift+Space').replace('CommandOrControl', /Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl');
   $('dataFolder').value = state.dataFolder ?? '';
   savedIslandBackground = state.islandBackground ?? 'solid';
+  showMotion(state.motion);
   islandBackground.value = savedIslandBackground;
   islandBackground.disabled = false;
   const os = state.opensky || {};

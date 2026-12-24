@@ -1,0 +1,59 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', 'build/**', 'tests/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix app --ignore-scripts --omit=dev --no-audit --no-fund
+      - run: node --test tests/*.mjs
+      - run: python3 build/desktop.py ${{ matrix.target }}
+      - name: Install the DEB and check desktop input on a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./dist/*.deb xvfb xauth dbus-x11
+          test "$(stat -c '%a' /opt/shy/chrome-sandbox)" = 4755
+          xvfb-run -a dbus-run-session -- python3 build/smoke.py /usr/bin/shy
+          xvfb-run -a node build/input-check.mjs
+      - name: Mount the DMG, copy Shy, verify the signature and launch
+        if: runner.os == 'macOS'
+        run: |
+          mount="$RUNNER_TEMP/ShyImage"
+          hdiutil attach dist/*.dmg -mountpoint "$mount" -nobrowse
+          test "$(readlink "$mount/Applications")" = /Applications
+          ditto "$mount/Shy.app" "$RUNNER_TEMP/Shy.app"
+          hdiutil detach "$mount"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Shy.app"
+          python3 build/smoke.py "$RUNNER_TEMP/Shy.app/Contents/MacOS/Electron"
+          node build/input-check.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shy-${{ matrix.target }}
+          path: |
+            dist/*.dmg
+            dist/*.deb
+          compression-level: 0
+          if-no-files-found: error

@@ -83,10 +83,11 @@ export async function transcribe(wav: Buffer, provider = speech, allowed = () =>
     model = BUNDLED;
   }
   const file = path.join(os.tmpdir(), `bob-${crypto.randomUUID()}.wav`);
-  fs.writeFileSync(file, wav);
+  fs.writeFileSync(file, wav, {mode:0o600, flag:'wx'});
   if (!model) {
     try {
       if (WINDOWS) return cleanTranscript(await windowsSpeech(file, language === 'auto' ? '' : language));
+      if (process.env.BOB_WEB_ROOT) throw new VoiceError('Choose a transcription provider in Settings, or install whisper-cli and select a local speech model.');
       return (await act<{ text: string }>('transcribe', { file })).text ?? '';
     } catch (e) {
       const msg = process.platform === 'win32' ? 'Windows speech recognition is unavailable. Install a speech language pack or set up whisper.cpp.'
@@ -131,7 +132,7 @@ export async function transcribe(wav: Buffer, provider = speech, allowed = () =>
       throw new VoiceError('I couldn’t transcribe that clip. Try again or check the model in Settings → Transcription.');
     }
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new VoiceError(process.platform === 'win32' ? 'Add whisper-cli.exe to PATH and restart Shy.' : 'whisper-cli not found: brew install whisper-cpp');
+      throw new VoiceError(WINDOWS ? 'Add whisper-cli.exe to PATH and restart Shy.' : process.platform === 'darwin' ? 'whisper-cli not found: brew install whisper-cpp' : 'Install whisper-cli from whisper.cpp or select a transcription provider in Settings.');
     }
     throw e;
   } finally {

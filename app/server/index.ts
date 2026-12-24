@@ -18,6 +18,7 @@ import { complete, localTextModel } from './llm.ts';
 import { looksLikeRomanUrdu, readVoiceSettings, replyLanguageInstruction, requestedVoice, saveVoiceSettings, speechPlan, voiceLocales } from './voice-settings.ts';
 import { windowsOpen } from './windows.ts';
 import { opensky } from './opensky.ts';
+import { desktopTask, parseAction } from './desktop-tasks.mjs';
 import { approvalMode, browserTab, identity, identityQuestion, normalizeSpeech, removeShyIntroduction, stopTaskRequest, tabRequest, type TabRequest } from './shy-actions.ts';
 import { randomUUID } from 'node:crypto';
 import { searchQuery, searchWeb } from './web-search.ts';
@@ -339,15 +340,10 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
     return;
   }
   const edit = /^(?:please )?(?:clean up|proofread|copyedit)(?: this)?(?: text(?: on (?:my|the) screen)?| on (?:my|the) screen)?(?::\s*([\s\S]+))?[.!]?$/i.exec(text);
-  if (edit && groqCleanup) {
+  if (edit && groqCleanup && (WINDOWS || edit[1] || !/\bon (?:my|the) screen\b/i.test(text))) {
     const config = groqCleanup;
     const draft = edit[1]?.trim();
     const screenEdit = !draft && /\bon (?:my|the) screen\b/i.test(text);
-    if (screenEdit && !WINDOWS && process.env.BOB_WEB_ROOT) {
-      osAddAnswer('Screen editing is unavailable in this preview. Paste the text you want edited.');
-      osResetUI();
-      return;
-    }
     if (!draft && (!screenEdit || voice || !config.vision)) {
       osAddAnswer(screenEdit && !config.vision ? 'Enable the vision context model in Settings → Transcription.'
         : screenEdit ? 'Type “clean up text on my screen” to share the display with Groq.'
@@ -408,7 +404,7 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
     }).finally(() => { if (!signal.aborted) osResetUI(); });
     return;
   }
-  const query = searchQuery(text);
+  const query = !WINDOWS && parseAction(text) ? undefined : searchQuery(text);
   if (query) {
     localTask = new AbortController();
     const { signal } = localTask;
@@ -426,17 +422,8 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
     const { signal } = localTask;
     const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
     osWork('Thinking…');
-    if (!['custom', 'gemini', 'local'].includes(provider())) {
-      osAddAnswer('Choose a provider and model in Settings → Models to start chatting.');
-      osResetUI();
-      return;
-    }
-    void complete({
-      system: `You are Shy Preview, a chat assistant. You cannot see or control the desktop or perform tasks in other applications. If asked to act, explain that limitation and offer relevant instructions instead. ${replyLanguageInstruction(replyLanguage, speakingVoice)}`,
-      messages: [{ role: 'user', content: text }],
-      signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
-    }).then(result => {
-      if (!signal.aborted) osAddAnswer(removeShyIntroduction(result.text) || 'The model did not return a reply.');
+    void desktopTask(text, signal, osWork, replyLanguageInstruction(replyLanguage, speakingVoice)).then(result => {
+      if (!signal.aborted) osAddAnswer(removeShyIntroduction(result) || 'The model did not return a reply.');
     }).catch(error => {
       if (!signal.aborted) osAddAnswer(error instanceof Error ? error.message : 'The model could not reply.');
     }).finally(() => { if (!signal.aborted) osResetUI(); });
@@ -981,7 +968,7 @@ const sendJson = (res: http.ServerResponse, v: unknown) => res.writeHead(200, { 
 // (refreshed in the background: the first ask may compile the helper).
 let perms: { accessibility?: boolean; screen?: boolean } = {}, permsAt = 0;
 function refreshPerms() {
-  if (!MAC) return;
+  if (!MAC || process.env.BOB_WEB_ROOT) return;
   if (Date.now() - permsAt < 20_000) return;
   permsAt = Date.now();
   act<{ accessibility: boolean; screen: boolean }>('info').then((i) => { perms = { accessibility: i.accessibility, screen: i.screen }; }, () => {});

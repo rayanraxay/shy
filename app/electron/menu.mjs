@@ -2,7 +2,7 @@
 // and a test can read it without Electron. Grouped as: update, talk, quick controls, what he shows and how,
 // extras, hide/quit. Rows that only matter sometimes (the update, the song) only appear then.
 
-export const ASK = ['Lock the screen', 'Turn on dark mode', "What's on port 3000?", 'Copy the text on screen', 'Read the QR code on screen', 'Empty the trash'];
+export const ASK = ['Open Downloads', 'Open Calculator', 'Open github.com', 'Scroll down', 'Desktop help'];
 export const BRAINS = [
   ['claude', 'Claude', 'ANTHROPIC_API_KEY in ~/.bob/.env'],
   ['gemini', 'Gemini', 'GEMINI_API_KEY in ~/.bob/.env'],
@@ -18,7 +18,7 @@ const mins = (ms) => Math.max(1, Math.round(ms / 60_000));
  */
 export function menuItems(s, a, now = Date.now()) {
   const windows = s.windows;
-  const builtIn = windows ? BRAINS.map(([id, label, info]) => [id, id === 'local' ? 'This PC (private)' : label, info]) : BRAINS;
+  const builtIn = windows || s.linux ? BRAINS.map(([id, label, info]) => [id, id === 'local' ? 'This PC (private)' : label, info]) : BRAINS;
   const brains = [...builtIn, ['custom', s.customProvider ?? 'Custom endpoint', 'OpenAI-compatible provider']];
   const p = s.prefs, perms = s.perms;
   const known = Object.values(perms).filter((v) => v !== undefined);
@@ -40,7 +40,7 @@ export function menuItems(s, a, now = Date.now()) {
       { label: 'Desktop controls…', click: a.desktopHelp },
       { label: 'Clear screen overlay', click: a.clearOverlay },
     ] : [
-      { label: 'Hold fn anywhere to dictate', enabled: false },
+      { label: 'Settings…', click: a.settings },
       { label: 'What can Shy do?', submenu: ASK.map((t) => ({ label: `"${t}"`, click: () => a.ask(t) })) },
     ]),
     { type: 'separator' },
@@ -50,21 +50,21 @@ export function menuItems(s, a, now = Date.now()) {
       { label: 'Next', click: () => a.music('next') },
       { label: 'Previous', click: () => a.music('previous') },
     ] }] : []),
-    ...(windows ? [] : [s.micFixed
+    ...(windows || s.linux ? [] : [s.micFixed
       ? { label: 'Mute my mic', sublabel: "This mic's level can't be changed", enabled: false }
       : { label: s.micMuted ? 'Unmute my mic' : 'Mute my mic', sublabel: s.micMuted ? 'Muted for every app' : undefined, accelerator: 'Alt+Shift+M', click: a.mic }]),
     s.focusEnds > now
       ? { label: 'Stop focus session', sublabel: `${mins(s.focusEnds - now)} min left`, click: () => a.focus(false) }
       : { label: 'Start a focus session', sublabel: '25 min, then a 5 min break', click: () => a.focus(true) },
-    tick(windows ? 'Keep PC awake while AI works' : 'Keep Mac awake while AI works', 'awake'),
+    ...(s.linux ? [] : [tick(windows ? 'Keep PC awake while AI works' : 'Keep Mac awake while AI works', 'awake')]),
     { type: 'separator' },
 
-    { label: windows ? 'Show under the island' : 'Show under the notch', submenu: [
+    ...(s.linux ? [] : [{ label: windows ? 'Show under the island' : 'Show under the notch', submenu: [
       tick('AI coding sessions', 'sessions', 'Claude Code, Codex, Cursor, OpenCode, Copilot'),
       ...(windows ? [] : [tick('Meetings', 'meetings', 'With a camera check before calls'), tick("What's playing", 'music')]),
-    ] },
+    ] }]),
     { label: 'Nudges and alerts', submenu: [
-      tick(windows ? 'Memory and disk warnings' : 'Battery, memory and disk warnings', 'health'),
+      ...(s.linux ? [] : [tick(windows ? 'Memory and disk warnings' : 'Battery, memory and disk warnings', 'health')]),
       tick('Drink water', 'water'),
       tick('Go to bed', 'bed', 'After midnight'),
       { label: 'Sound effects', type: 'checkbox', checked: !p.muted, click: () => a.toggle('muted') },
@@ -79,7 +79,7 @@ export function menuItems(s, a, now = Date.now()) {
     ...(windows ? [
       { label: 'Microphone privacy settings', click: () => a.allow('microphone') },
       { label: 'Download Microsoft speech runtime dependency', click: a.speechRuntime },
-    ] :
+    ] : s.linux ? [] :
       [{ label: 'Permissions', sublabel: known.length ? `${granted} of ${known.length} allowed` : undefined, submenu: [
       perm('Microphone', 'microphone', () => a.allow('microphone')),
       perm('Use your Mac (Accessibility)', 'accessibility', () => a.allow('accessibility')),

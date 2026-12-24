@@ -13,6 +13,20 @@ import { EMPTY_PROMPTS, DEFAULT_CLEANUP_PROMPT, DEFAULT_CONTEXT_PROMPT, GROQ_SPE
 const speechFile = home => path.join(home, 'speech-provider.json');
 export const DEFAULT_CURSOR_SIZE = 25;
 export const ISLAND_BACKGROUNDS = ['solid', 'glass', 'clear-glass', 'frosted-glass', 'graphite', 'midnight'];
+
+export function motionSettings(value) {
+  const v = value ?? {};
+  const interval = (n, min, step, fallback) => Number.isFinite(n) && n >= min && n <= 15 && n % step === 0 ? n : fallback;
+  return {
+    enabled: typeof v.enabled === 'boolean' ? v.enabled : null,
+    blink: v.blink !== false,
+    blinkEvery: interval(v.blinkEvery, 1, .5, 3.5),
+    blinkMs: [120, 200, 320].includes(v.blinkMs) ? v.blinkMs : 200,
+    idle: v.idle !== false,
+    idleEvery: interval(v.idleEvery, 3, 1, 5),
+    tilt: v.tilt !== false, nod: v.nod !== false, bounce: v.bounce !== false, glance: v.glance !== false,
+  };
+}
 const cursorSize = value => Number.isFinite(value) ? Math.min(36, Math.max(16, Math.round(value))) : DEFAULT_CURSOR_SIZE;
 const cursorFile = home => path.join(home, 'cursor-settings.json');
 
@@ -98,7 +112,7 @@ function updateVoiceEndpoint(input, previous, route) {
   const keepKey = endpoint && previous.url && voiceEndpoint(previous.url, route) === endpoint && !input.clearKey;
   let encryptedKey = keepKey ? previous.encryptedKey : '';
   if (apiKey) {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows secure key storage is unavailable.');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure key storage is unavailable.');
     encryptedKey = safeStorage.encryptString(apiKey).toString('base64');
   }
   return { url, model, encryptedKey };
@@ -296,7 +310,7 @@ export function providerSettings(home, activate, hooks = {}) {
       let usableVision = vision;
       const unavailable = [];
       if ((enabled && provider === 'groq') || newKey) {
-        if (!safeStorage.isEncryptionAvailable()) return { error: 'Windows secure key storage is unavailable.' };
+        if (!safeStorage.isEncryptionAvailable()) return { error: 'Secure key storage is unavailable.' };
         const apiKey = newKey || speechKey(encryptedKey) || speechKey(saved.encryptedKey);
         let available;
         try {
@@ -455,6 +469,7 @@ export function providerSettings(home, activate, hooks = {}) {
       profile: profile ? { name: profile.name, url: profile.url, model: profile.model, hasKey: Boolean(profile.apiKey) } : null,
       voice: { speak: prefs.speak === true, muted: prefs.muted === true },
       islandBackground: ISLAND_BACKGROUNDS.includes(prefs.islandBackground) ? prefs.islandBackground : 'solid',
+      motion: motionSettings(prefs.motion),
       talkShortcut: hooks.getTalkShortcut?.() ?? 'CommandOrControl+Shift+Space',
       dataFolder: hooks.getDataFolder?.() ?? home,
       opensky: {
@@ -471,6 +486,17 @@ export function providerSettings(home, activate, hooks = {}) {
     ? hooks.setTalkShortcut?.(value) : { error: 'Settings are unavailable.' });
   ipcMain.handle('settings:data-folder', event => authorized(event)
     ? hooks.chooseDataFolder?.(window) : { error: 'Settings are unavailable.' });
+
+  ipcMain.handle('settings:motion', (event, value) => {
+    if (!authorized(event) || !value || typeof value !== 'object') return { error: 'Settings are unavailable.' };
+    const motion = motionSettings(value);
+    try {
+      hooks.setMotion(motion);
+      return { ok: true, motion };
+    } catch {
+      return { error: 'Could not save Shy’s animations.' };
+    }
+  });
 
   ipcMain.handle('settings:island-background', (event, value) => {
     if (!authorized(event) || !ISLAND_BACKGROUNDS.includes(value)) return { error: 'Choose an available island background.' };

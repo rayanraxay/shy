@@ -76,7 +76,10 @@ function queueDrawing(event) {
 
 window.bobCursor.onEvent(event => {
   if (!event || typeof event !== 'object') return;
-  if (event.op === 'hideClickEffect') return clickRing.getAnimations().forEach(animation => animation.cancel());
+  if (event.op === 'hideClickEffect') {
+    for (const node of [ring, clickRing]) node.getAnimations().forEach(animation => animation.cancel());
+    return;
+  }
   if (event.op === 'clickEffect') {
     if (!Number.isFinite(event.x) || !Number.isFinite(event.y)) return;
     clickRing.style.left = `${event.x}px`;
@@ -148,7 +151,7 @@ window.bobCursor.onEvent(event => {
   if (event.op === 'point' && event.label) {
     label.textContent = String(event.label).slice(0,160);
     label.style.opacity = '1';
-    pulse(x,y);
-  } else if (event.op === 'pulse') pulse(x,y);
+  }
+  if (event.clickEffect === true && (event.op === 'pulse' || (event.op === 'point' && event.label))) pulse(x, y);
   placePointer(x, y);
 });

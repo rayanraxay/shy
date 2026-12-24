@@ -73,8 +73,10 @@ em {font:italic 400 1.23em/.86 Instrument,Georgia,serif;color:var(--blue);letter
 #face svg {stroke:none}
 #face:not(.shy-animated) {background:#e2e5e8 url(assets/shy-light.png) center/78% no-repeat}
 [data-theme=dark] #face:not(.shy-animated) {background:#252527 url(assets/shy-dark.png) center/78% no-repeat}
-[data-theme=dark] #face.shy-animated {background:linear-gradient(145deg,#303032,#121214);--shy-head:url(assets/shy-head-dark.png);--shy-eye:#faf1df}
-[data-theme=light] #face.shy-animated {background:linear-gradient(145deg,#fff,#dfdfdd);--shy-head:url(assets/shy-head-light.png);--shy-eye:#1c3548}
+[data-theme=dark] #face.shy-animated {background:linear-gradient(145deg,#303032,#121214);--shy-eye:#faf1df}
+[data-theme=light] #face.shy-animated {background:linear-gradient(145deg,#fff,#dfdfdd);--shy-eye:#1c3548}
+[data-theme=dark] #face .shy-head {background-image:url(assets/shy-head-dark.png)}
+[data-theme=light] #face .shy-head {background-image:url(assets/shy-head-light.png)}
 .transcript {display:grid;align-items:center;justify-items:center;white-space:nowrap}
 .transcript>span {grid-area:1/1;display:flex;align-items:center;gap:.28em}
 .transcript .keys,.transcript .result,.demo[data-step] .request,.done,.demo[data-step="done"] .voice {display:none}

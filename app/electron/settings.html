@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; media-src blob:; style-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Shy Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>Shy Settings</header>
+  <div class="shell">
+    <aside>
+      <div class="brand"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/icon/shy-dark.png"><img src="../assets/icon/shy-light.png" width="38" height="38" alt=""></picture>Shy</div>
+      <nav class="nav" role="tablist" aria-label="Settings">
+        <button data-tab="behaviour" class="active"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4 4 8 8 9 4-1 8-5 8-9V6Z M8.5 12l2.5 2.5 4.5-5"/></svg>Controls</button>
+        <button data-tab="models"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg>Models</button>
+        <button data-tab="voice"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg>Voice &amp; mic</button>
+        <button data-tab="speech"><svg viewBox="0 0 24 24"><path d="M3 10v4 M7 6v12 M12 3v18 M17 7v10 M21 10v4"/></svg>Transcription</button>
+      </nav>
+      <footer>Made by rayanraxay</footer>
+    </aside>
+    <main class="content">
+      <section id="tab-behaviour" class="tab active">
+        <h1>Controls</h1>
+        <div class="group">
+          <label for="talkShortcut">Hands-free shortcut</label>
+          <input id="talkShortcut" readonly aria-describedby="talkShortcutStatus" placeholder="Click here and press a shortcut">
+          <p class="hint" id="talkShortcutStatus" aria-live="polite">Click the field and press your preferred key combination. Windows voice typing uses the system shortcut Win+H.</p>
+        </div>
+        <div class="group">
+          <label for="approval">When should Shy ask for permission?</label>
+          <select id="approval" aria-describedby="approvalHint">
+            <option value="risky">Before risky actions</option>
+            <option value="every">Before every action</option>
+            <option value="auto">Allow all actions</option>
+          </select>
+          <p id="approvalHint" class="hint" aria-live="polite"></p>
+          <label id="acceptRow" class="check" hidden><span>I understand Shy can act without asking.</span><input type="checkbox" id="acceptAuto"></label>
+        </div>
+        <h2>Mouse and keyboard</h2>
+        <label class="check">Show Shy’s cursor<input type="checkbox" id="cursorEnabled"></label>
+        <label class="check">Show click effect<input type="checkbox" id="cursorClickEffect"></label>
+        <div class="cursor-size-panel">
+          <div class="cursor-size-controls">
+            <div class="voice-delay-heading">
+              <label for="cursorSize">Cursor size</label>
+              <span class="range-value" id="cursorSizeValue" aria-hidden="true">25 px</span>
+            </div>
+            <input class="settings-slider" id="cursorSize" type="range" min="16" max="36" step="1" value="25" disabled>
+            <div class="voice-delay-labels" aria-hidden="true"><span>16 px</span><span>36 px</span></div>
+          </div>
+          <div id="cursorSamples" class="cursor-samples" role="img" aria-label="Live preview on dark and light backgrounds">
+            <span class="cursor-swatch dark"><img src="shy-pointer.svg" alt=""></span>
+            <span class="cursor-swatch light"><img src="shy-pointer.svg" alt=""></span>
+          </div>
+          <button id="resetCursorSize" type="button" disabled>Reset size</button>
+          <span class="status" id="cursorSizeStatus"></span>
+        </div>
+        <label class="check"><span>Pause when I use the mouse or keyboard</span><input type="checkbox" id="osMouseInterrupt"></label>
+        <label class="check"><span>Show a grid in Shy’s screenshots</span><input type="checkbox" id="osGrid"></label>
+        <div class="pair">
+          <label>Seconds per move<input id="osSpeed" type="number" min="0" max="2" step="0.01"></label>
+          <label>Step limit per task<input id="osSteps" type="number" min="1" max="60" step="1"></label>
+        </div>
+        <div class="row save"><button id="saveBehaviour" class="primary" disabled>Save controls</button><span id="behaviourStatus" class="status"></span></div>
+        <h2>Appearance</h2>
+        <label for="islandBackground">Island background</label>
+        <select id="islandBackground" aria-describedby="islandBackgroundStatus" disabled>
+          <option value="solid">Solid black</option>
+          <option value="glass">Smoked glass</option>
+          <option value="clear-glass">Clear glass</option>
+          <option value="frosted-glass">Frosted glass</option>
+          <option value="graphite">Graphite</option>
+          <option value="midnight">Midnight blue</option>
+        </select>
+        <p id="islandBackgroundStatus" class="hint" aria-live="polite">Changes apply immediately.</p>
+        <h2>Storage</h2>
+        <label>Shy data folder<input id="dataFolder" readonly></label>
+        <div class="row"><button id="chooseDataFolder" type="button">Change data folder…</button></div>
+        <p id="dataFolderStatus" class="hint" aria-live="polite">Choose an empty folder. Shy copies your settings and restarts.</p>
+      </section>
+      <section id="tab-models" class="tab">
+        <h1>Models</h1>
+        <div class="pair">
+          <label>Provider<select id="provider"></select></label>
+          <label>Display name<input id="providerName" maxlength="80" autocomplete="off"></label>
+        </div>
+        <label>Endpoint URL<input id="url" type="url" maxlength="2048" autocomplete="off" placeholder="https://api.example.com/v1"></label>
+        <label>API key <span id="keyPill" class="pill"></span><input id="apiKey" type="password" maxlength="8192" autocomplete="off"></label>
+        <label class="check" id="clearKeyRow" hidden>Remove saved key<input type="checkbox" id="clearKey"></label>
+        <div class="pair">
+          <div class="model-field">
+            <span id="modelPickerLabel">Available models</span>
+            <button id="modelSelect" type="button" popovertarget="modelPopup" aria-haspopup="dialog" aria-labelledby="modelPickerLabel modelSelectText" disabled>
+              <span id="modelSelectText">Fetch models first…</span>
+            </button>
+            <div id="modelPopup" popover role="dialog" aria-labelledby="modelPickerLabel">
+              <div class="model-popup-search"><input id="modelFilter" type="search" aria-label="Search available models" placeholder="Search models…" autocomplete="off" autofocus></div>
+              <div id="modelResults" aria-label="Matching models"></div>
+            </div>
+          </div>
+          <label>Model ID<input id="model" maxlength="256" autocomplete="off" placeholder="Enter model ID"></label>
+        </div>
+        <div class="row"><button id="fetchModels">Fetch models</button><button id="testModel">Test model</button><span id="providerStatus" class="status"></span></div>
+        <div class="row save"><button id="saveProvider" class="primary">Save provider</button><span id="saveStatus" class="status"></span></div>
+      </section>
+      <section id="tab-voice" class="tab">
+        <h1>Voice &amp; mic</h1>
+        <label class="check">Read replies aloud<input type="checkbox" id="voiceSpeak"></label>
+        <div class="pair">
+          <div class="model-field">
+            <span id="replyLanguageLabel">Reply language</span>
+            <button id="languagePicker" class="search-picker" type="button" popovertarget="languagePopup" aria-haspopup="dialog" aria-labelledby="replyLanguageLabel languagePickerText"><span id="languagePickerText">Auto · English fallback</span></button>
+            <div id="languagePopup" class="search-popup" popover role="dialog" aria-labelledby="replyLanguageLabel">
+              <div class="model-popup-search"><input id="languageFilter" type="search" aria-label="Search reply languages" placeholder="Search languages…" autocomplete="off" autofocus></div>
+              <div id="languageAutomatic" class="search-pinned"><button type="button" data-value="auto">Auto · English fallback</button></div>
+              <div id="languageResults" class="search-results" aria-label="Matching languages"></div>
+            </div>
+            <select id="replyLanguage" hidden>
+            <option value="auto">Auto · English fallback</option>
+            <option value="english">English</option><option value="roman-urdu">Roman Urdu</option><option value="urdu">Urdu (اردو)</option><option value="hindi">Hindi (हिन्दी)</option>
+            </select>
+          </div>
+          <div class="model-field">
+            <span id="speakingVoiceLabel">Speaking voice</span>
+            <button id="voicePicker" type="button" popovertarget="voicePopup" aria-haspopup="dialog" aria-labelledby="speakingVoiceLabel voicePickerText"><span id="voicePickerText">Automatic · male voice</span></button>
+            <div id="voicePopup" popover role="dialog" aria-labelledby="speakingVoiceLabel">
+              <div class="model-popup-search"><input id="voiceFilter" type="search" aria-label="Search voices" placeholder="Search by voice or language…" autocomplete="off" autofocus></div>
+              <div id="voiceAutomatic"><button type="button" data-value="auto">Automatic · male voice</button></div>
+              <div id="voiceResults" aria-label="Matching voices"></div>
+            </div>
+            <select id="speakingVoice" hidden>
+            <option value="auto">Automatic · male voice</option>
+            <optgroup label="English"><option value="en-US-GuyNeural">Guy · US English</option><option value="en-US-AriaNeural">Aria · US English</option><option value="en-GB-SoniaNeural">Sonia · UK English</option></optgroup>
+            <optgroup label="Urdu (Pakistan)"><option value="ur-PK-AsadNeural">Asad · Urdu</option><option value="ur-PK-UzmaNeural">Uzma · Urdu</option></optgroup>
+            <optgroup label="Hindi"><option value="hi-IN-MadhurNeural">Madhur · Hindi</option><option value="hi-IN-SwaraNeural">Swara · Hindi</option></optgroup>
+            </select>
+          </div>
+        </div>
+        <p class="hint">Automatic chooses a voice for the reply’s language. Choose a named voice to keep that voice.</p>
+        <label class="check">Mute notification sounds<input type="checkbox" id="voiceMuted"></label>
+        <div class="row"><button id="voiceTest">Test voice</button><span id="voiceStatus" class="status"></span></div>
+        <h2>Microphone</h2>
+        <label class="check">Listen for voice commands<input type="checkbox" id="voiceEnabled"></label>
+        <label class="check">Require “Shy” before a command<input type="checkbox" id="requireWakeWord"></label>
+        <p class="hint">Useful when other people or a TV are audible. Say “Shy, pause the video.”</p>
+        <label class="check">Allow playback audio as commands<input type="checkbox" id="allowPlaybackCommands" aria-describedby="playbackHelp"></label>
+        <p class="hint" id="playbackHelp">Off by default. Shy filters speaker playback while listening and pauses if the mic can’t filter it. Turn this on only if you want audio heard by the mic, including videos, to be eligible as a command.</p>
+        <label>Input device<select id="micList"><option value="">Default microphone</option></select></label>
+        <div class="row"><button id="micTest">Start mic test</button><div class="meter grow"><i id="micLevel"></i></div></div>
+        <p class="status" id="micStatus"></p>
+        <div class="voice-delay">
+          <div class="voice-delay-heading">
+            <label for="voiceWait">Wait after I stop speaking</label>
+            <span class="range-value" id="voiceWaitValue" aria-hidden="true">1.6 s</span>
+          </div>
+          <input class="settings-slider" id="voiceWait" type="range" min="0.4" max="6" step="0.1" value="1.6">
+          <div class="voice-delay-labels" aria-hidden="true"><span>0.4 s</span><span>6 s</span></div>
+        </div>
+        <p class="status" id="voiceCfgStatus"></p>
+      </section>
+      <section id="tab-speech" class="tab">
+        <h1>Transcription</h1>
+        <form id="speechForm" class="speech-provider">
+          <div class="speech-heading"><h2>Speech to text</h2><span id="speechActive" class="pill">Loading…</span></div>
+          <label for="speechProvider">Provider</label>
+          <select id="speechProvider" disabled>
+            <option value="local">Local Whisper · on this PC</option>
+            <option value="openai">OpenAI · GPT-4o mini Transcribe</option>
+            <option value="groq">Groq · cloud</option>
+            <option value="mistral">Mistral · Voxtral</option>
+            <option value="together">Together AI</option>
+            <option value="fasterWhisper">Faster Whisper · local API</option>
+            <option value="custom">Custom speech API</option>
+          </select>
+          <div id="groqFields" hidden>
+            <label class="speech-field" for="speechUrl">API base URL
+              <input id="speechUrl" type="url" maxlength="2048" autocomplete="off" placeholder="https://provider.example/v1">
+            </label>
+            <div class="pair">
+              <label>Model ID<input id="speechModel" list="speechModelSuggestions" maxlength="256" autocomplete="off"><datalist id="speechModelSuggestions"></datalist></label>
+              <label>Spoken language <span class="hint">(optional)</span><input id="groqLanguage" maxlength="2" autocomplete="off" placeholder="Auto-detect · ur for Urdu" aria-describedby="speechLanguageHint"></label>
+            </div>
+            <label class="speech-field" for="speechKey">API key
+              <input id="speechKey" type="password" maxlength="8192" autocomplete="off" spellcheck="false">
+            </label>
+            <p class="hint">Only finished voice clips are sent. If the provider fails, Shy tries your saved fallback and then local Whisper.</p>
+            <p class="hint" id="speechLanguageHint">Leave blank so your transcription model can detect any language it supports. Use <strong>ur</strong> for Urdu or <strong>hi</strong> for Hindi if Auto chooses the wrong script.</p>
+          </div>
+          <div class="row">
+            <button type="submit" id="saveSpeech" class="primary" disabled>Save provider</button>
+            <button type="button" id="groqKeys" hidden>Get an API key</button>
+            <button type="button" id="openaiKeys" hidden>Get an OpenAI API key</button>
+            <button type="button" id="forgetGroqKey" hidden>Remove saved key</button>
+          </div>
+          <p class="status" id="speechStatus"></p>
+        </form>
+        <form id="cleanupForm" class="speech-provider">
+          <div class="speech-heading"><h2>Text cleanup &amp; editing</h2><span class="pill" id="cleanupActive">Groq</span></div>
+          <label class="check">Enable text cleanup<input id="cleanupEnabled" type="checkbox" disabled></label>
+          <label class="speech-field">Provider<select id="cleanupProvider" disabled><option value="groq">Groq · cloud</option><option value="custom">Custom cleanup API</option><option value="local">Local model only</option></select></label>
+          <div class="pair" id="groqCleanupModels">
+            <label>Model<select id="cleanupModel" disabled></select></label>
+            <label>Fallback model <span class="hint">(optional)</span><select id="cleanupFallback" disabled></select></label>
+          </div>
+          <div class="pair">
+            <label><span id="cleanupVisionLabel">Vision context model</span><select id="cleanupVision" disabled></select></label>
+            <label id="groqCleanupKeyRow">Cleanup API key <span class="hint">(optional)</span><input id="cleanupKey" type="password" maxlength="512" placeholder="Uses the saved speech key" autocomplete="off" spellcheck="false" disabled></label>
+          </div>
+          <details id="cleanupEndpointBox" class="speech-field">
+            <summary id="cleanupEndpointTitle">Custom cleanup fallback</summary>
+            <p class="hint">Use a separate OpenAI-compatible API for editing. This does not change speech transcription.</p>
+            <div class="pair">
+              <label>API base URL<input id="customCleanupUrl" inputmode="url" maxlength="2048" placeholder="https://provider.example/v1" disabled></label>
+              <label>Model ID<input id="customCleanupModel" maxlength="256" placeholder="Provider’s editing model" disabled></label>
+            </div>
+            <label class="speech-field">Custom cleanup API key <span class="hint">(optional)</span><input id="customCleanupKey" type="password" maxlength="8192" autocomplete="off" spellcheck="false" disabled></label>
+            <label class="check" id="customCleanupClearRow" hidden>Remove saved custom cleanup key<input id="customCleanupClear" type="checkbox" disabled></label>
+          </details>
+          <p class="hint">Type “Clean up this text:” followed by your draft. “Clean up text on my screen” shares an image of one display with your chosen editing provider.</p>
+          <div class="row">
+            <button type="submit" id="saveCleanup" class="primary" disabled>Save cleanup settings</button>
+            <button type="button" id="reuseSpeechKey" hidden>Use speech key instead</button>
+          </div>
+          <p class="status" id="cleanupStatus"></p>
+        </form>
+        <details class="speech-provider" id="customVoice">
+          <summary>Custom speech API &amp; fallback</summary>
+          <form id="customVoiceForm">
+            <p class="hint">Use an OpenAI-compatible speech API. Shy tries it after your cloud speech provider fails, or first if you select Custom speech API above.</p>
+            <div class="pair">
+              <label>API base URL<input id="customSpeechUrl" type="url" maxlength="2048" placeholder="https://provider.example/v1"></label>
+              <label>Model ID<input id="customSpeechModel" maxlength="256" placeholder="Provider’s transcription model"></label>
+            </div>
+            <label class="speech-field">API key <span class="hint">(optional)</span><input id="customSpeechKey" type="password" maxlength="8192" autocomplete="off" spellcheck="false"></label>
+            <label class="check" id="customSpeechClearRow" hidden>Remove saved speech key<input id="customSpeechClear" type="checkbox"></label>
+            <div class="row"><button id="saveCustomVoice" type="submit" disabled>Save speech endpoint</button></div>
+            <p class="status" id="customVoiceStatus"></p>
+          </form>
+        </details>
+        <details class="speech-provider" id="voicePrompts">
+          <summary>Prompts &amp; vocabulary</summary>
+          <form id="voicePromptsForm">
+            <label class="speech-field">Cleanup output language <span class="hint">(optional)</span><input id="outputLanguage" maxlength="80" placeholder="Blank keeps the original language"></label>
+            <label class="speech-field">Custom vocabulary<textarea id="vocabulary" rows="3" maxlength="2000" placeholder="Add names or technical terms, one per line"></textarea></label>
+            <label class="speech-field">Custom cleanup prompt<textarea id="cleanupPrompt" rows="3" maxlength="4000" placeholder="Blank uses Shy’s default editing prompt"></textarea></label>
+            <details><summary>View default cleanup prompt</summary><p class="hint" id="cleanupPromptDefault"></p></details>
+            <label class="speech-field">Custom context prompt <span class="hint">(for screen edits)</span><textarea id="contextPrompt" rows="3" maxlength="4000" placeholder="Blank uses Shy’s default screen editing prompt"></textarea></label>
+            <details><summary>View default context prompt</summary><p class="hint" id="contextPromptDefault"></p></details>
+            <div class="row"><button id="saveVoicePrompts" class="primary" type="submit" disabled>Save prompts</button><button id="resetVoicePrompts" type="button">Restore default prompts</button></div>
+            <p class="status" id="voicePromptsStatus"></p>
+          </form>
+        </details>
+        <div id="localSpeech">
+          <h2>Local Whisper &amp; fallback</h2>
+          <div class="row"><span>Selected: <strong id="asrActive">None</strong></span><button id="asrRefresh">Refresh</button></div>
+          <p id="asrCli" class="hint"></p>
+          <div class="row"><input type="search" id="asrSearch" class="grow" aria-label="Search speech models" placeholder="Search by name, language or speed" autocomplete="off"><span class="hint" id="asrCount"></span></div>
+          <p class="status" id="asrStatus"></p>
+          <div id="asrModels" tabindex="0" role="region" aria-label="Local transcription models">Loading models…</div>
+          <p id="asrStore" class="hint"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="settings-ui.js"></script>
+</body>
+</html>

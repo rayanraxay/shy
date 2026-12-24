@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30" height="32" viewBox="0 0 30 32">
+  <style>
+    .top {stop-color:#fff} .base {stop-color:#c1d0e3}
+    .rim {stroke:#192334} .shine {stroke:#fff} .shadow {stroke:#f8fbff;stroke-opacity:.75}
+    @media (prefers-color-scheme:dark) {
+      .top {stop-color:#3c4b61} .base {stop-color:#0b0f17}
+      .rim {stroke:#f6f8ff} .shine {stroke:#adbfdb} .shadow {stroke:#090e18;stroke-opacity:.8}
+    }
+  </style>
+  <defs>
+    <linearGradient id="shell" x1="0" x2="82%" y1="0" y2="100%">
+      <stop class="top"/>
+      <stop offset="1" class="base"/>
+    </linearGradient>
+    <path id="arrow" d="M3 3 25 16.4Q26.4 17.5 24.5 18L15.4 19.5 10 27Q8.9 28.5 8.4 26.6Z"/>
+  </defs>
+  <g stroke-linejoin="round">
+    <use href="#arrow" class="shadow" stroke-width="4" fill="none"/>
+    <use href="#arrow" class="rim" stroke-width="2.5" fill="url(#shell)"/>
+  </g>
+  <path d="m8.6 10.5 1.6 7.2" fill="none" class="shine" stroke-linecap="round" stroke-width="1.5"/>
+</svg>

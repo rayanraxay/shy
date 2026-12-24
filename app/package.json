@@ -1,0 +1,13 @@
+{
+  "name": "shy-windows",
+  "version": "0.0.6",
+  "description": "Shy, a friendly companion in your PC's island: watches sessions, uses your PC, talks and types what you say",
+  "license": "MIT",
+  "type": "module",
+  "main": "electron/main.mjs",
+  "productName": "Shy",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "msedge-tts": "^2.1.1"
+  }
+}

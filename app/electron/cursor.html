@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'">
+  <title>Shy cursor</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; }
+    #pointer {color-scheme:light dark}
+    #annos { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 0; pointer-events: none; }
+    #pointer {
+      position: fixed; left: 0; top: 0; width: auto; height: 25px; opacity: 0; z-index: 2;
+      transform: translate(-100px, -100px); will-change: transform, opacity;
+      transition: opacity .09s;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #pointer.glide { transition: transform .13s cubic-bezier(.2,.75,.2,1), opacity .09s }
+    }
+    #ring {
+      --ring-size: 19px;
+      position: fixed; left: 0; top: 0; width: var(--ring-size); height: var(--ring-size); margin: calc(var(--ring-size) / -2) 0 0 calc(var(--ring-size) / -2); border-radius: 50%;
+      box-sizing: border-box; border: 1px solid #f4f6ff; background: #a8bbde28; box-shadow: 0 0 0 1px #131925b3; opacity: 0; z-index: 1;
+      will-change: transform, opacity;
+    }
+    #click-ring {
+      position:fixed;z-index:2;width:23px;height:23px;margin:-11.5px 0 0 -11.5px;
+      border:2px solid #7debff;border-radius:50%;box-sizing:border-box;opacity:0;
+      box-shadow:0 0 0 1px #082932,0 0 8px #2bc8f0bb;background:#82e7ff33;
+    }
+    #label {
+      position: fixed; left: 0; top: 0; max-width: 320px; opacity: 0; z-index: 3;
+      transform: translate(-200px, -200px); transition: opacity .14s;
+      color: #fff; text-shadow:0 1px 3px #000,0 0 2px #000; font: 600 15px/1.35 "Segoe UI",sans-serif;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #caption {
+      position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); max-width: 84vw; opacity: 0; z-index: 4;
+      color:#fff; text-shadow:0 1px 3px #000,0 0 2px #000; font:600 17px/1.4 "Segoe UI",sans-serif;
+      text-align:center; white-space:pre-wrap; transition: opacity .15s; pointer-events:none;
+    }
+    #caption.on { opacity: 1; }
+  </style>
+</head>
+<body>
+  <svg id="annos" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true"></svg>
+  <div id="ring"></div>
+  <div id="click-ring"></div>
+  <img id="pointer" src="shy-pointer.svg" alt="">
+  <div id="label"></div>
+  <div id="caption" aria-live="polite"></div>
+  <script src="ink.js"></script>
+  <script src="ink-layout.js"></script>
+  <script src="cursor-ui.js"></script>
+</body>
+</html>

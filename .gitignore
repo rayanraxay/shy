@@ -1,0 +1,12 @@
+node_modules/
+__pycache__/
+.env
+.env.*
+*.log
+*.tmp
+*.bak
+*.exe
+*.dll
+*.dmg
+*.deb
+dist/

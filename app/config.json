@@ -1,0 +1,27 @@
+{
+  "model": "assets/mascot.glb",
+  "speak": false,
+  "language": "en",
+  "voice": "Rishi",
+  "kokoro": {
+    "voice": "am_puck",
+    "pitch": 1.12,
+    "speed": 0.92
+  },
+  "frame": {
+    "up": 0.32,
+    "distance": 3.4
+  },
+  "anims": "mascot",
+  "brain": {
+    "provider": "claude",
+    "gemini": {
+      "fast": "gemini-flash-latest",
+      "strong": "gemini-pro-latest"
+    },
+    "local": {
+      "url": "http://localhost:11434/v1/",
+      "fast": "qwen3-vl:8b-instruct"
+    }
+  }
+}

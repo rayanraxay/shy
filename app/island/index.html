@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shy</title>
+  <style>html,body{background:0 0;height:100%;margin:0;font-size:12px;overflow:hidden}#rig{color:#cfe;white-space:pre;background:#000000b3;border-radius:6px;max-height:calc(100% - 16px);margin:0;padding:8px;position:fixed;top:8px;left:8px;overflow:auto}:root{--bar:32px;--notch:0px;--w:120px;--h:32px;--spring:cubic-bezier(.32,.72,0,1);--label2:#ebebf599;--fill:#7676803d;--tint:#0a84ff;font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,system-ui,sans-serif}#island{width:var(--w);height:var(--h);color:#fff;border-radius:0 0 calc(var(--bar) / 2 + 4px) calc(var(--bar) / 2 + 4px);transition:width .5s var(--spring), height .5s var(--spring), border-radius .5s var(--spring), box-shadow .4s;background:#000;position:fixed;top:0;left:50%;overflow:hidden;transform:translate(-50%)}#island.floating{border-radius:calc(var(--bar) / 2);top:6px}#island.tall{border-radius:0 0 28px 28px;box-shadow:0 0 0 1px #ffffff17}#island.floating.tall{border-radius:28px}#island[data-state=working]{--tint:#64d2ff}#island[data-state=listening]{--tint:#ff9f0a}#island[data-state=done]{--tint:#30d158}#island[data-state=needs_attention]{--tint:#ffd60a}#island[data-state=failed]{--tint:#ff453a}#island[data-state=sleep],#island[data-state=idle]{--tint:#8e8e93}#island.attn{box-shadow:0 0 0 1.5px #ffd60a8c}#island .face{width:calc(var(--bar) - 8px);height:calc(var(--bar) - 8px);transition:all .5s var(--spring);background:radial-gradient(circle at 50% 35%,#3a3a3c,#1c1c1e 70%);border-radius:50%;position:absolute;top:4px;left:7px;overflow:hidden}#island.tall .face{left:16px;top:calc(var(--bar) + 6px);width:58px;height:58px}#island .face canvas{width:100%;height:100%;display:block}body.inspect #island .face canvas:not(.notch-view){width:100%;height:100%;position:fixed;top:0;left:0}#island .bar{height:var(--bar);display:flex;position:absolute;top:0;left:0;right:0}#island .ear{flex:1;align-items:center;min-width:0;display:flex}#island .ear.left{width:var(--left,var(--bar));transition:width .5s var(--spring);flex:none}#island .right{padding:0 12px 0 6px}#island .notch{width:var(--notch);flex:none}#island .micdot{cursor:pointer;width:9px;height:9px;transform:scale(calc(1 + var(--level,0) * .6));box-shadow:0 0 0 calc(2px + var(--level,0) * 6px) #ff9f0a40;background:#ff9f0a;border:0;border-radius:50%;flex:none;margin-left:auto;margin-right:12px;padding:0;transition:transform 80ms}#island .live{letter-spacing:-.01em;opacity:0;align-items:center;gap:6px;min-width:0;font-size:12.5px;font-weight:600;transition:opacity .25s;display:flex}#island.live .live{opacity:1;transition-delay:.15s}#island .live .tx{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#island .live .tx>span{display:inline-block}#island .live .tx.scroll{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,#0000,#000 8px calc(100% - 8px),#0000);mask-image:linear-gradient(90deg,#0000,#000 8px calc(100% - 8px),#0000)}#island .live .tx.scroll>span{animation:marquee var(--scroll-s,6s) ease-in-out 1s infinite alternate}@keyframes marquee{0%,15%{transform:translate(0)}85%,to{transform:translateX(var(--shift))}}#island .live .meta{color:var(--label2);flex:none;margin-left:2px;font-size:11px;font-weight:500}#msg .checks{flex-direction:column;gap:6px;margin-top:8px;display:flex}#msg .checks:empty{display:none}#msg .checks div{color:#ffffffd9;align-items:center;gap:8px;font-size:12.5px;display:flex}#msg .checks div:before{content:"";border:2px solid #ff9f0a;border-radius:50%;flex:none;width:10px;height:10px}#msg .checks div.ok:before{background:#30d158;border-color:#30d158;box-shadow:inset 0 0 0 2px #000}.badge{flex:none;place-items:center;width:16px;height:16px;display:grid}.badge svg{fill:none;width:16px;height:16px;stroke:var(--tint);stroke-width:2.4px;stroke-linecap:round;stroke-linejoin:round}@keyframes breathe{50%{opacity:.55}}@keyframes waiting{50%{transform:scale(1.4);box-shadow:0 0 0 3px #ffd60a80}}#island .panel{top:var(--bar);box-sizing:border-box;opacity:0;pointer-events:none;width:420px;min-height:78px;padding:6px 18px 16px 90px;transition:opacity .2s;position:absolute;left:50%;transform:translate(-50%)}#island.tall .panel{opacity:1;pointer-events:auto;transition:opacity .3s .12s}.title{color:var(--label2);margin-bottom:2px;font-size:12px;font-weight:600}.text{letter-spacing:-.015em;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-size:15px;font-weight:600;line-height:1.3;display:-webkit-box;overflow:hidden}.actions{gap:8px;margin-top:12px;display:flex}.actions:empty{display:none}.actions button{cursor:pointer;color:#fff;background:var(--fill);border:0;border-radius:17px;flex:1;height:34px;font:600 14px/1 inherit}.actions button.primary{background:#0a84ff}.actions button:only-child{flex:none;height:28px;margin-left:auto;padding:0 14px;font-size:13px}.actions kbd{background:#ffffff2e;border-radius:5px;margin-left:6px;padding:1px 5px;font:600 11px/1 inherit}#msg .timer{background:var(--fill);border-radius:1px;height:2px;margin-top:12px;display:none;overflow:hidden}#msg.asking .timer{display:block}#msg .timer i{background:#ff9f0a;height:100%;animation:120s linear forwards runout;display:block}@keyframes runout{0%{width:100%}to{width:0}}#work .row{align-items:center;gap:10px;display:flex}#work .text{font-weight:600}#work .title{margin:2px 0 0;font-size:11px;font-weight:400}#island.working .face{border-radius:50%;box-shadow:0 0 0 2px #0a84ff}#hint{top:calc(var(--below,var(--bar)) + 8px);color:var(--label2);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s, transform .35s var(--spring);background:#000;border-radius:12px;align-items:center;gap:10px;padding:6px 12px;font-size:12px;display:flex;position:fixed;left:50%;transform:translate(-50%,-6px);box-shadow:0 0 0 1px #ffffff17}#hint span{align-items:center;gap:3px;display:flex}#hint svg{fill:none;stroke:currentColor;stroke-width:1.6px;stroke-linecap:round;stroke-linejoin:round;width:13px;height:13px;margin-right:3px}#hint .sep{background:#ffffff24;width:1px;height:12px}#hint kbd{box-sizing:border-box;color:#fff;text-align:center;background:#2c2c2e;border-radius:5px;min-width:18px;height:18px;padding:0 5px;font:600 11px/18px -apple-system,system-ui,sans-serif;box-shadow:inset 0 -1px #0009,0 0 0 1px #ffffff14}#hint kbd:last-of-type{margin-right:3px}#hint .stop{color:#ff9f0a;display:none}#hint .stop i{background:currentColor;border-radius:50%;width:6px;height:6px;margin-right:4px;animation:1.4s ease-in-out infinite rec}@keyframes rec{50%{opacity:.35}}body.hands-free #hint .talk{display:none}body.hands-free #hint .stop{display:flex}body.hint-on #hint{opacity:1;transform:translate(-50%)}body.hint-on #tiles{top:calc(var(--below,var(--bar)) + 48px)}body.windows{--anchor-x:50%;--anchor-y:6px;--hint-height:30px}body.windows #island.floating{--surface-width:min(var(--w), calc(100vw - 12px));width:var(--surface-width);top:var(--anchor-y);left:clamp(calc(var(--surface-width) / 2 + 6px), var(--anchor-x), calc(100% - var(--surface-width) / 2 - 6px))}body.windows #island .panel{width:min(420px,100vw - 12px);max-height:max(100px, calc(50vh - var(--bar) - 18px));overflow:auto}body.windows #island .right{gap:2px;padding:0 6px}body.windows #island .micdot{margin-right:4px}#island .window-actions{flex:none;gap:2px;margin-left:auto;display:flex}#island .window-actions[hidden]{display:none}#island .window-actions button{width:22px;height:22px;color:var(--label2);cursor:pointer;background:0 0;border:0;border-radius:50%;place-items:center;padding:0;display:grid}#island .window-actions button:hover,#island .window-actions button:focus-visible{color:#fff;background:var(--fill)}#island .window-actions .drag{cursor:grab;touch-action:none}body.dragging #island .window-actions .drag{cursor:grabbing}#island .window-actions svg{stroke:currentColor;stroke-width:1.5px;fill:none;width:15px;height:15px}body.windows #hint{--surface-width:var(--hint-width,320px);box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);top:calc(var(--anchor-y) + var(--below,var(--bar)) + 8px);left:clamp(calc(var(--surface-width) / 2 + 8px), var(--anchor-x), calc(100% - var(--surface-width) / 2 - 8px));grid-template-columns:auto auto;align-items:center;gap:4px 10px;display:grid}body.windows #hint .sep{display:none}body.windows #dictate-hint{grid-column:1/-1;justify-self:center}@media (width<=350px){body.windows #hint{grid-template-columns:auto;justify-items:center}}body.windows #tiles.floating{--surface-width:min(440px, calc(100vw - 16px));width:var(--surface-width);top:calc(var(--anchor-y) + var(--below,var(--bar)) + 10px);left:clamp(calc(var(--surface-width) / 2 + 8px), var(--anchor-x), calc(100% - var(--surface-width) / 2 - 8px))}body.windows.hint-on #tiles.floating{top:calc(var(--anchor-y) + var(--below,var(--bar)) + var(--hint-height) + 18px)}body.windows.above #island.floating{top:auto;bottom:calc(100% - var(--anchor-y) - var(--bar))}body.windows.above #island .bar{top:auto;bottom:0}body.windows.above #island .face{top:auto;bottom:4px}body.windows.above #island.tall .face{bottom:calc(var(--bar) + 6px)}body.windows.above #island .panel{top:auto;bottom:var(--bar)}body.windows.above #hint,body.windows.above #tiles.floating{top:auto;bottom:calc(100% - var(--anchor-y) + var(--below,var(--bar)) - var(--bar) + 10px)}body.windows.above.hint-on #tiles.floating{bottom:calc(100% - var(--anchor-y) + var(--below,var(--bar)) - var(--bar) + var(--hint-height) + 18px)}#work .text{-webkit-line-clamp:2;flex:1;min-width:0}#work .stop{cursor:pointer;color:#fff;background:var(--fill);border:0;border-radius:15px;flex:none;height:30px;padding:0 14px;font:600 13px/1 inherit}#work .stop:active{filter:brightness(.85)}#work .busy{background:var(--fill);border-radius:2px;height:3px;margin-top:12px;overflow:hidden}#work .busy i{background:#0a84ff;border-radius:2px;width:30%;height:100%;animation:1.4s ease-in-out infinite busy;display:block}@keyframes busy{0%{transform:translate(-100%)}to{transform:translate(340%)}}.actions button:active{filter:brightness(.85)}#msg+#chat:not([hidden]),#msg:not([hidden])+#chat{margin-top:12px}#tiles{top:calc(var(--below,var(--bar)) + 10px);transition:top .45s var(--spring);flex-wrap:wrap;justify-content:center;gap:8px;width:440px;display:flex;position:fixed;left:50%;transform:translate(-50%)}#tiles.floating{top:calc(var(--bar) + 16px)}#tiles[hidden]{display:none}#mirror{top:calc(var(--below,var(--bar)) + 10px);object-fit:cover;pointer-events:none;background:#000;border-radius:22px;width:220px;height:150px;position:fixed;left:50%;transform:translate(-50%)scaleX(-1)}#tiles .tile{box-sizing:border-box;cursor:pointer;text-align:left;color:#fff;width:104px;animation:pop .42s var(--spring) backwards;animation-delay:calc(var(--i) * 40ms);background:#000;border:0;border-radius:18px;flex-direction:column;justify-content:flex-start;align-self:flex-start;gap:4px;padding:10px 12px 11px;font-family:inherit;display:flex;position:relative;box-shadow:0 0 0 1px #ffffff17}#tiles .tile .x{opacity:0;width:20px;height:20px;transition:opacity .15s, transform .2s var(--spring);background:#2c2c2e;border-radius:50%;justify-content:center;align-items:center;display:flex;position:absolute;top:-6px;left:-6px;transform:scale(.6);box-shadow:0 0 0 1px #ffffff1f,0 1px 4px #00000080}#tiles .tile:hover .x{opacity:1;transform:scale(1)}#tiles .tile .x:hover{background:#48484a}#tiles .tile .x svg,#tiles .tile.tile .x svg{width:10px;height:10px;stroke:var(--label2);stroke-width:1.8px}#tiles .tile .x:hover svg{stroke:#fff}@keyframes pop{0%{opacity:0;transform:translateY(-10px)scale(.92)}}#tiles.leaving .tile{pointer-events:none;animation:pop .42s var(--spring) calc(var(--i) * 40ms) reverse both!important}#tiles .tile:hover{background:#1c1c1e}#tiles .tile .head{align-items:center;gap:5px;min-width:0;display:flex}#tiles .tile .head b,#tiles .tile .head em{flex:1;min-width:0}#tiles .tile i{border-radius:50%;flex:none;width:8px;height:8px}#tiles .tile b{overflow-wrap:break-word;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13px;font-weight:600;line-height:1.2;display:-webkit-box;overflow:hidden}#tiles .tile em{color:var(--label2);white-space:nowrap;text-overflow:ellipsis;font-size:10.5px;font-style:normal;overflow:hidden}#tiles .tile small{color:var(--label2);white-space:nowrap;text-overflow:ellipsis;font-size:11px;overflow:hidden}#tiles .tile svg{fill:none;stroke-width:1.6px;stroke-linecap:round;stroke-linejoin:round;flex:none;width:13px;height:13px}#tiles .tile.waiting,#tiles .tile.approval{box-shadow:inset 0 0 0 2px #ff9f0a}#tiles .tile.waiting small,#tiles .tile.approval small{color:#ff9f0a}#tiles .tile.waiting svg,#tiles .tile.approval svg{stroke:#ff9f0a}#tiles .tile.fail{box-shadow:inset 0 0 0 2px #ff453a}#tiles .tile.fail small{color:#ff453a}#tiles .tile.fail svg{stroke:#ff453a}#tiles .tile.pr small{color:#30d158}#tiles .tile.pr svg{stroke:#30d158}#tiles .tile.done small{color:#30d158}#tiles .tile.build{box-shadow:inset 0 0 0 2px #ff453a}#tiles .tile.build small{color:#ff453a}#tiles .tile.build svg{stroke:#ff453a}#tiles .tile.meeting small{color:#64d2ff}#tiles .tile.meeting svg{stroke:#64d2ff}#tiles .tile.update small{color:#30d158}#tiles .tile.update svg{stroke:#30d158}#tiles .tile.task svg{stroke:#0a84ff}#tiles .tile.focus svg{stroke:#bf5af2}#tiles .tile.music svg{stroke:#ff375f;fill:#ff375f}#tiles .tile.music small{color:#ff375f}#tiles .tile.music.paused svg{stroke:#8e8e93;fill:none}#tiles .tile.music.paused small{color:#8e8e93}#chat .heard{color:var(--label2);white-space:nowrap;text-overflow:ellipsis;margin-bottom:3px;font-size:12px;overflow:hidden}#chat .reply{white-space:pre-wrap;max-height:140px;margin-bottom:10px;font-size:14px;line-height:1.4;overflow-y:auto}#chat .reply::-webkit-scrollbar{background:0 0;width:6px}#chat .reply::-webkit-scrollbar-track{background:0 0}#chat .reply::-webkit-scrollbar-corner{background:0 0}#chat .reply::-webkit-scrollbar-thumb{background:0 0;border-radius:3px}#chat .reply:hover::-webkit-scrollbar-thumb{background:#ffffff47}#chat .heard:empty,#chat .reply:empty,body.replies-at-cursor #chat .reply{display:none}body.replies-at-cursor #chat .heard{white-space:normal;color:#ffffffd9;margin-bottom:8px;font-size:13px}#chat{position:relative}#chat .row{gap:8px;display:none}#chat.typing .row{display:flex}#chat .heard,#chat .reply{padding-right:28px}#chat .tuck{cursor:pointer;background:#ffffff1a;border:0;border-radius:12px;place-items:center;width:24px;height:24px;padding:0;display:grid;position:absolute;top:-4px;right:-4px}#chat .tuck:hover{background:#fff3}#chat .tuck svg{fill:none;stroke:#fff;stroke-width:2px;stroke-linecap:round;stroke-linejoin:round;width:14px;height:14px}#chat input{box-sizing:border-box;color:#fff;background:var(--fill);border:0;border-radius:16px;outline:none;flex:1;min-width:0;height:32px;padding:0 12px;font:14px inherit}#chat input::placeholder{color:var(--label2)}#chat .mic{cursor:pointer;background:var(--fill);border:0;border-radius:50%;flex:none;place-items:center;width:32px;height:32px;padding:0;display:grid}#chat .mic svg{fill:none;stroke:#fff;stroke-width:2px;stroke-linecap:round;width:16px;height:16px}#chat.rec .mic{box-shadow:0 0 0 calc(2px + var(--level,0) * 8px) #ff453a4d;background:#ff453a;transition:box-shadow 80ms}#debug{color:#cfe;white-space:pre;pointer-events:none;background:#000000bf;border-radius:6px;max-height:50%;margin:0;padding:6px;font-size:10px;position:fixed;bottom:6px;left:6px;right:6px;overflow:hidden}@media (prefers-reduced-motion:reduce){#island,#island .face{transition-duration:10ms}#chat.rec .mic{transition:none}#work .busy i{opacity:.5;width:100%;animation:none}#tiles .tile,#island .live .tx.scroll>span{animation:none}#tiles.leaving .tile{animation-duration:10ms!important}}#msg:not([hidden]) ~ #chat{display:none}body:has(#msg:not([hidden])) #tiles{display:none!important}body.windows #island .panel::-webkit-scrollbar{display:none}/* ==== Shy additions (clean, single source of truth) ==== */
+/* Keep one layout for both halves of the screen. Only the separate hints change sides. */
+body.windows { --visible-top:clamp(6px,var(--anchor-y),calc(100vh - var(--below,var(--bar)) - 6px)) }
+body.windows #island.floating, body.windows.above #island.floating {
+  top:clamp(6px,var(--anchor-y),calc(100vh - var(--h) - 6px)); bottom:auto;
+}
+body.windows.above #island .bar { top:0; bottom:auto }
+body.windows.above #island .face { top:4px; bottom:auto }
+body.windows.above #island.tall .face { top:calc(var(--bar) + 6px); bottom:auto }
+body.windows.above #island .panel { top:var(--bar); bottom:auto }
+body.windows.above #hint, body.windows.above #tiles.floating { bottom:calc(100vh - var(--visible-top) + 10px) }
+body.windows.above.hint-on #tiles.floating { bottom:calc(100vh - var(--visible-top) + var(--hint-height) + 18px) }
+body.windows.dragging #island { transition:none }
+#preview-controls:not([hidden]) { position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px }
+#preview-controls button { border:1px solid #ffffff30;border-radius:12px;background:#292c34;color:#fff;padding:7px 12px;cursor:pointer }
+html[data-island-background=glass] #island {
+  background:linear-gradient(155deg,rgba(48,53,63,.87),rgba(12,14,19,.93) 68%);
+  backdrop-filter:blur(18px) saturate(1.15);
+  outline:1px solid #e9efff27;
+  outline-offset:-1px;
+}
+html[data-island-background=clear-glass] #island {
+  background:linear-gradient(145deg,#bbcde44d,#2c3b5180 42%,#151e2bc2 80%);
+  backdrop-filter:blur(6px) saturate(1.25);
+  outline:1px solid #ecf5ff74;
+  outline-offset:-1px;
+  text-shadow:0 1px 4px #000,0 0 2px #000;
+  --label2:#f1f6ff;
+  --fill:#131b2cbf;
+}
+html[data-island-background=frosted-glass] #island {
+  background:linear-gradient(155deg,#7186a5b8,#32445ad1 50%,#1b283bdd);
+  backdrop-filter:blur(28px) saturate(.9);
+  outline:1px solid #f3f8ff69;
+  outline-offset:-1px;
+  text-shadow:0 1px 3px #152033;
+  --label2:#eaf1ff;
+  --fill:#1a2940b8;
+}
+html[data-island-background=graphite] #island {
+  background:linear-gradient(160deg,#2d3036,#17191e 72%);
+  outline:1px solid #ffffff21;
+  outline-offset:-1px;
+}
+html[data-island-background=midnight] #island {
+  background:radial-gradient(ellipse at 15% 0%,#26395c 0%,#141f34 57%,#0c1424 100%);
+  outline:1px solid #9db9ed38;
+  outline-offset:-1px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-island-background=glass] #island { background:linear-gradient(155deg,#30353f,#0c0e13 68%);backdrop-filter:none }
+  html[data-island-background=clear-glass] #island { background:linear-gradient(145deg,#596d87,#151e2b 80%);backdrop-filter:none }
+  html[data-island-background=frosted-glass] #island { background:linear-gradient(155deg,#536882,#1b283b);backdrop-filter:none }
+}
+#chat .typing-dots{display:none;align-items:center;gap:5px;height:22px;padding:4px 2px 10px}
+#island[data-state=working] #chat:not([hidden]) .typing-dots,
+#work:not([hidden]) ~ #chat:not([hidden]) .typing-dots{display:flex}
+#chat .reply:not(:empty)+.typing-dots{display:none!important}
+#chat .typing-dots span{display:block;width:7px;height:7px;border-radius:50%;background:#a1a1a8;animation:bobDotBounce 1.05s infinite ease-in-out both}
+#chat .typing-dots span:nth-child(1){animation-delay:-.32s}
+#chat .typing-dots span:nth-child(2){animation-delay:-.16s}
+@keyframes bobDotBounce{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-6px);opacity:1}}
+#work:not([hidden]) ~ #chat{margin-top:16px}
+#work:not([hidden]) ~ #chat .heard{display:none!important}
+#work .title{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.35;max-height:4.05em}
+#bobTip{box-sizing:border-box;position:fixed;z-index:99;max-width:min(390px,calc(100vw - 16px));max-height:280px;overflow:auto;padding:8px 10px;border-radius:10px;background:#111114f5;color:#fff;border:1px solid #ffffff2b;box-shadow:0 8px 24px #000000a6;font:500 12px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
+#bobTip[hidden]{display:none}
+#work .busy{display:none!important}
+#island .follow-up{background:var(--fill);color:inherit;border:0;border-radius:15px;height:30px;padding:0 10px;flex:none;cursor:pointer}
+#msg .follow-up{display:none}
+#msg.asking .follow-up{display:inline-block;margin-top:8px}
+body.hands-free:not(.pc-audio) #island .follow-up{display:none}
+#chat .heard,#chat .reply{padding-right:0}
+#chat .reply{overflow-wrap:anywhere}
+#chat .row{align-items:flex-end}
+#chat textarea{
+  box-sizing:border-box;field-sizing:content;resize:none;overflow-y:auto;
+  flex:1;min-width:0;min-height:34px;max-height:90px;
+  padding:7px 11px;border:0;border-radius:16px;background:var(--fill);color:#fff;
+  font:inherit;font-size:14px;line-height:19px;scrollbar-width:thin;
+}
+#chat textarea::placeholder{color:var(--label2)}
+#chat textarea:focus-visible,#chat button:focus-visible{outline:1px solid #87b6ed;outline-offset:2px}
+#chat .mic,#chat .send{box-sizing:border-box;width:32px;height:34px}
+#chat .send{
+  display:grid;place-items:center;flex:none;padding:0;border:0;border-radius:50%;
+  background:#0a65cf;color:#fff;cursor:pointer;
+}
+#chat .send:disabled{background:var(--fill);color:var(--label2);cursor:default}
+#chat .send svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#chat .composer-footer{display:flex;justify-content:flex-end;min-height:24px;margin-top:5px}
+#chat .tuck{position:static}
+#island .face{box-shadow:none!important}
+#island[data-state=listening]{--tint:#0a84ff!important}
+#chat.rec .mic{background:#0a84ff!important;box-shadow:0 0 0 calc(2px + var(--level,0) * 8px) #0a84ff4d!important}
+
+/* status indicator: always hidden except the blue 5-bar voice waveform while actually recording */
+body.windows #island .right{padding:0 6px!important}
+body #island .micdot{display:none!important;position:absolute!important;left:auto!important;right:8px!important;top:calc(var(--h) - 22px)!important;bottom:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:7px!important;width:22px!important;height:14px!important;align-items:center!important;justify-content:center!important;gap:2px!important;background:#0a84ff26!important;box-shadow:none!important;opacity:1!important;transform:none!important}
+body #island .micdot i{display:none!important;width:2px!important;border-radius:2px!important;height:3px;background:#4aa8ff!important;transition:height .09s ease}
+body.hands-free.listening #island .micdot{display:flex!important}
+body #island:has(#chat.rec) .micdot{display:flex!important}
+body.hands-free.listening #island .micdot i{display:block!important}
+body #island:has(#chat.rec) .micdot i{display:block!important}
+body.hands-free.listening #island .micdot i:nth-child(1),
+body #island:has(#chat.rec) .micdot i:nth-child(1){height:clamp(3px,calc(3px + var(--level,0) * 24px * .55),11px)}
+body.hands-free.listening #island .micdot i:nth-child(2),
+body #island:has(#chat.rec) .micdot i:nth-child(2){height:clamp(3px,calc(3px + var(--level,0) * 24px * .9),11.5px)}
+body.hands-free.listening #island .micdot i:nth-child(3),
+body #island:has(#chat.rec) .micdot i:nth-child(3){height:clamp(3px,calc(3px + var(--level,0) * 24px * 1.25),12px)}
+body.hands-free.listening #island .micdot i:nth-child(4),
+body #island:has(#chat.rec) .micdot i:nth-child(4){height:clamp(3px,calc(3px + var(--level,0) * 24px * .9),11.5px)}
+body.hands-free.listening #island .micdot i:nth-child(5),
+body #island:has(#chat.rec) .micdot i:nth-child(5){height:clamp(3px,calc(3px + var(--level,0) * 24px * .55),11px)}
+body.hands-free.listening #island.tall .micdot,
+body #island.tall:has(#chat.rec) .micdot{top:calc(var(--h) - 24px)!important;right:18px!important}
+body.hands-free.listening #island.tall:has(#chat:not([hidden])) .micdot,
+body #island.tall:has(#chat.rec:not([hidden])) .micdot{right:51px!important}
+body.windows #island.floating:not(.tall){
+  --surface-width:min(calc(max(var(--w),var(--status-width,0px)) + var(--wave-width,0px)),calc(100vw - 12px));
+}
+body.windows #island.floating.live[data-state=sleep]:not(.tall){--status-width:138px}
+body.windows #island.live[data-state=sleep]:not(.tall) .live .tx{flex:none;overflow:visible;mask-image:none}
+body.windows #island.live[data-state=sleep]:not(.tall) .live .tx>span{animation:none}
+body.windows.hands-free.listening:not(.pc-audio) #island.floating:not(.tall){--wave-width:30px}
+body.windows.hands-free.listening:not(.pc-audio) #island:not(.tall) .micdot{
+  position:static!important;flex:none;order:1;margin-left:8px!important;
+}
+body #island:has(#work:not([hidden])) .micdot,
+body #island:has(#msg:not([hidden])) .micdot{display:none!important}
+body.pc-audio:not(:has(#chat.rec)) #island .micdot{display:none!important}
+body.pc-audio #island:not(.tall) .right{padding-right:6px!important}
+/* Shy face icon (light/dark) in the island */
+#island .face{background:transparent!important;border-radius:50%!important;box-shadow:none!important;overflow:hidden!important}
+#island.tall .face{border-radius:50%!important}
+#island .face canvas{display:none!important}
+#island .face .shy-face{display:block;width:100%;height:100%;background-size:cover;background-position:center;background-repeat:no-repeat;background-image:url('/assets/shy-light.png')}
+@media (prefers-color-scheme: dark){#island .face .shy-face{background-image:url('/assets/shy-dark.png')}}
+</style>
+  <script>
+(function () {
+  var cfg = { enabled: true, waitMs: 1600, micLabel: '', livePreview: true };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('bobVoiceCfg') || '{}')); } catch (e) {}
+  cfg.allowPlaybackCommands = false;
+  cfg.systemEchoCancellation = false;
+  function apply() {
+    window.__bobVoiceEnabled = cfg.enabled !== false;
+    window.__bobVoiceWaitMs = Math.max(400, Math.min(6000, Number(cfg.waitMs) || 1600));
+    window.__bobVoiceMicLabel = typeof cfg.micLabel === 'string' ? cfg.micLabel : '';
+    window.__bobLivePreview = cfg.livePreview !== false;
+    window.__shyAllowPlayback = cfg.allowPlaybackCommands === true;
+    window.__shySystemEcho = cfg.systemEchoCancellation === true;
+    window.__shySpeakingLocale = cfg.speakingVoice && cfg.speakingVoice !== 'auto' ? cfg.speakingVoice.split('-').slice(0,-1).join('-')
+      : cfg.replyLanguage === 'hindi' ? 'hi-IN' : ['urdu','roman-urdu'].includes(cfg.replyLanguage) ? 'ur-PK'
+      : cfg.replyLanguage?.includes('-') ? cfg.replyLanguage : 'en-US';
+  }
+  apply();
+  function refresh() {
+    fetch('/voice-config').then(function (r) { return r.ok ? r.json() : null; }).then(function (c) {
+      if (!c) return;
+      var next = {
+        enabled: c.enabled !== false,
+        waitMs: Math.max(400, Math.min(6000, Number(c.waitMs) || 1600)),
+        micLabel: typeof c.micLabel === 'string' ? c.micLabel : '',
+        livePreview: c.livePreview !== false,
+        allowPlaybackCommands: c.allowPlaybackCommands === true,
+        systemEchoCancellation: c.systemEchoCancellation === true,
+        replyLanguage: c.replyLanguage,
+        speakingVoice: c.speakingVoice
+      };
+      if (cfg.livePreview !== next.livePreview) window.__bobClearHeard?.();
+      var changed = next.enabled !== cfg.enabled || next.waitMs !== cfg.waitMs || next.micLabel !== (cfg.micLabel || '')
+        || next.livePreview !== cfg.livePreview || next.replyLanguage !== cfg.replyLanguage || next.speakingVoice !== cfg.speakingVoice;
+      cfg = next; apply();
+      window.__shyPlaybackUI?.();
+      if (!changed) return;
+      try { localStorage.setItem('bobVoiceCfg', JSON.stringify(cfg)); } catch (e) {}
+      if (!cfg.enabled) {
+        // stop hands-free listening right away if it was on
+        if (document.body.classList.contains('hands-free')) {
+          var dot = document.querySelector('.micdot');
+          if (dot) dot.click();
+        }
+      }
+    }).catch(function () {});
+  }
+  refresh();
+  setInterval(refresh, 3000);
+
+  // Live partial transcript while the microphone records: the recorder hands us its chunks and we
+  // periodically transcribe them with Shy's local Whisper model and show the words in the chat.
+  var busy = false, lastStart = 0, lastText = '', transcriptGeneration = 0;
+  // Whisper's tiny model likes to read silence as words like "you" or "Thank you." — ignore those, and never
+  // transcribe quiet audio in the first place.
+  var JUNK_RE = /^(?:[^\p{L}\p{N}]*|(?:thank(?:s| you)(?: (?:very|so) much| a lot)?(?: for watching)?|(?:thanks|thank you) for watching(?:[,!.]? *(?:please|and)? *(?:like and)? subscribe)?|please (?:like and )?subscribe(?: to my channel)?|like and subscribe|subscribe|you|ya|bye(?: bye)?|goodbye|see you(?: (?:soon|later|next time))?|music|applause|silence|blank audio|no speech|hmm+|uh+|um+|ah+|oh+|(?:subtitles?|captions?) by .*)[^\p{L}\p{N}]*)$/iu;
+  function isJunkTranscript(text) { return JUNK_RE.test(String(text || '').trim()); }
+  window.__bobClearHeard = function () {
+    transcriptGeneration++;
+    lastText = '';
+    var heard = document.querySelector('#chat .heard');
+    if (heard) heard.textContent = '';
+  };
+  function downsample(input, inputRate) {
+    var ratio = inputRate / 16000;
+    var outLength = Math.max(1, Math.round(input.length / ratio));
+    var output = new Float32Array(outLength);
+    for (var i = 0; i < outLength; i++) {
+      var pos = i * ratio, i0 = Math.floor(pos), i1 = Math.min(input.length - 1, i0 + 1), frac = pos - i0;
+      output[i] = input[i0] * (1 - frac) + input[i1] * frac;
+    }
+    return output;
+  }
+  function encodeWav(samples, sampleRate) {
+    var buffer = new ArrayBuffer(44 + samples.length * 2), view = new DataView(buffer);
+    function str(offset, text) { for (var i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); }
+    str(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    str(36, 'data'); view.setUint32(40, samples.length * 2, true);
+    var offset = 44;
+    for (var k = 0; k < samples.length; k++, offset += 2) {
+      var v = Math.max(-1, Math.min(1, samples[k]));
+      view.setInt16(offset, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+    }
+    return new Uint8Array(buffer);
+  }
+  function showPartial(text) {
+    var chat = document.getElementById('chat');
+    var heard = chat && chat.querySelector('.heard');
+    if (!heard) return;
+    if (!text) { heard.textContent = ''; return; }
+    if (isJunkTranscript(text)) return;
+    heard.textContent = text;
+    if (chat.hidden) chat.hidden = false;
+  }
+  window.__bobPartialAudio = function (chunks, inputRate, recordedAt) {
+    if (window.__bobLivePreview === false || window.__bobPcAudioPlaying || window.__bobVoiceEnabled === false || !chunks || !chunks.length) return;
+    // Only transcribe when the last 0.45 s actually has voice-level energy (skip mic hiss/room noise).
+    var want = Math.max(1, Math.floor(inputRate * 0.45));
+    var acc = 0, count = 0;
+    for (var ci = chunks.length - 1; ci >= 0 && count < want; ci--) {
+      var ck = chunks[ci];
+      var need = Math.min(ck.length, want - count);
+      for (var ki = ck.length - need; ki < ck.length; ki++) acc += ck[ki] * ck[ki];
+      count += need;
+    }
+    if (count > 0 && Math.sqrt(acc / count) < 0.016) {
+      var quietHeard = document.querySelector('#chat .heard');
+      if (quietHeard && quietHeard.textContent) quietHeard.textContent = '';
+      return;
+    }
+    var now = performance.now();
+    if (now - lastStart > 3000) { lastText = ''; }
+    if (busy || now - lastStart < 900) return;
+    var total = 0;
+    for (var i = 0; i < chunks.length; i++) total += chunks[i].length;
+    if (total / inputRate < 0.45) return;
+    var maxSamples = Math.min(total, Math.floor(inputRate * 9));
+    var merged = new Float32Array(maxSamples);
+    var offset = maxSamples;
+    for (var j = chunks.length - 1; j >= 0 && offset > 0; j--) {
+      var c = chunks[j], take = Math.min(c.length, offset);
+      merged.set(take === c.length ? c : c.subarray(c.length - take), offset - take);
+      offset -= take;
+    }
+    busy = true; lastStart = now;
+    var generation = transcriptGeneration;
+    var wav = encodeWav(downsample(merged, inputRate), 16000);
+    fetch('/listen?partial=1', { method: 'POST', headers:{'X-Shy-Recorded-At':String(recordedAt)}, body: new Blob([wav], { type: 'audio/wav' }) })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (window.__bobPcAudioPlaying || data.blocked || generation !== transcriptGeneration) return;
+        var text = (data && data.text ? String(data.text) : '').trim();
+        if (!text || text === lastText) { if (isJunkTranscript(text)) showPartial(''); return; }
+        if (isJunkTranscript(text)) {
+          showPartial('');
+          return;
+        }
+        lastText = text;
+        showPartial(text);
+      })
+      .catch(function () {})
+      .finally(function () { busy = false; });
+  };
+
+  // Only a fresh meter reading can reopen the mic. A playback notification invalidates older polls.
+  window.__bobPcAudioPlaying = true;
+  window.__shyCanCapture = function (mode) {
+    if (window.__bobVoiceEnabled === false) return false;
+    if (mode === 'include') return window.__shyAllowPlayback;
+    if (mode === 'filtered') return window.__shySystemEcho;
+    return !window.__bobPcAudioPlaying;
+  };
+  window.__shyPlaybackUI = function () {
+    if (!document.body) return;
+    const paused = window.__bobPcAudioPlaying && !window.__shyAllowPlayback
+      && (!window.__shySystemEcho || window.__shyPlaybackUnavailable);
+    document.body.classList.toggle('pc-audio', paused);
+    const mic = document.querySelector('#chat .mic');
+    const field = document.querySelector('#chat textarea');
+    const listening = document.body.classList.contains('hands-free');
+    if (mic) mic.title = listening ? 'Stop listening' : 'Start listening';
+    for (const button of document.querySelectorAll('.follow-up')) {
+      button.title = paused ? 'Mic paused during playback' : 'Speak a correction';
+    }
+    if (field && !document.querySelector('#chat.rec')) {
+      field.placeholder = paused ? 'Mic paused during playback · Type here' : 'Talk to me…';
+    }
+  };
+  var meterEpoch = 0;
+  function setPlayback(playing) {
+    var before = window.__bobPcAudioPlaying;
+    window.__bobPcAudioPlaying = playing;
+    if (!playing) window.__shyPlaybackUnavailable = false;
+    if (playing && !before) {
+      window.dispatchEvent(new Event('shy-playback-start'));
+    }
+    if (before !== playing) window.__shyPlaybackUI();
+  }
+  window.bobDesktop?.onPlaybackStart?.(function () { meterEpoch++; setPlayback(true); });
+  async function pollPcAudio() {
+    var epoch = meterEpoch;
+    try {
+      var response = await fetch('/pc-audio', {cache:'no-store',signal:AbortSignal.timeout(900)});
+      var data = response.ok ? await response.json() : null;
+      if (epoch === meterEpoch) setPlayback(data?.playing !== false);
+    } catch { setPlayback(true); }
+    setTimeout(pollPcAudio, 180);
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    window.__shyPlaybackUI();
+    pollPcAudio();
+  }, {once:true});
+})();
+</script>
+  <script>
+(function () {
+  function addBars() {
+    var dot = document.querySelector('.micdot');
+    if (!dot || dot.querySelector('i')) return;
+    for (var i = 0; i < 5; i++) dot.appendChild(document.createElement('i'));
+  }
+  function mirrorLevel() {
+    var chat = document.getElementById('chat');
+    var dot = document.querySelector('.micdot');
+    if (!chat || !dot) return;
+    if (chat.classList.contains('rec')) {
+      dot.style.setProperty('--level', chat.style.getPropertyValue('--level') || '0');
+    }
+  }
+  // Use only the microphone picked in Settings → Voice & mic → Input device (matched by label, which is
+  // shared across the window origins; device ids are per-origin so they cannot be stored directly).
+  window.__bobMicConstraints = async function () {
+    var label = window.__bobVoiceMicLabel;
+    if (!label) return null;
+    try {
+      var devices = await navigator.mediaDevices.enumerateDevices();
+      var match = devices.find(function (d) { return d.kind === 'audioinput' && d.label === label; });
+      if (match && match.deviceId) return { deviceId: { exact: match.deviceId } };
+    } catch (e) {}
+    return null;
+  };
+  // Small hover popup with the full text of the task prompt or Shy's reply.
+  function initTips() {
+    var tip = document.getElementById('bobTip');
+    var island = document.getElementById('island');
+    if (!tip) { tip = document.createElement('div'); tip.id = 'bobTip'; tip.hidden = true; document.body.appendChild(tip); }
+    var active = null;
+    function positionTip() {
+      if (!active) return;
+      var r = island.getBoundingClientRect();
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var margin = 8, gap = 6;
+      var below = Math.floor(vh - margin - r.bottom - gap);
+      var above = Math.floor(r.top - gap - margin);
+      tip.hidden = false;
+      tip.style.maxHeight = '280px';
+      var preferredHeight = tip.offsetHeight;
+      var placeAbove = below < preferredHeight && above > below;
+      var available = placeAbove ? above : below;
+      if (available <= 0) { tip.hidden = true; return; }
+      tip.style.maxHeight = Math.min(280, available) + 'px';
+      var x = Math.max(margin, Math.min(r.left + (r.width - tip.offsetWidth) / 2, vw - tip.offsetWidth - margin));
+      var y = placeAbove ? r.top - gap - tip.offsetHeight : r.bottom + gap;
+      tip.style.left = x + 'px';
+      tip.style.top = y + 'px';
+    }
+    function showTip(el) {
+      var text = String(el.textContent || '').trim().replace(/^Step \d+\s*·\s*/, '');
+      if (!text) { hideTip(); return; }
+      active = el;
+      tip.textContent = text;
+      tip.hidden = false;
+      positionTip();
+    }
+    function hideTip() { active = null; tip.hidden = true; }
+    document.addEventListener('mouseover', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('#work .title, #chat .reply') : null;
+      if (!el) { if (active) hideTip(); return; }
+      if (el !== active) showTip(el);
+      else if (!tip.hidden) positionTip();
+    });
+    document.addEventListener('mouseleave', hideTip);
+    document.addEventListener('scroll', function () { if (active) requestAnimationFrame(positionTip); }, true);
+    setInterval(function () {
+      if (!active) return;
+      if (!document.body.contains(active) || !active.getClientRects().length) { hideTip(); return; }
+      var nowText = String(active.textContent || '').trim().replace(/^Step \d+\s*·\s*/, '');
+      if (nowText !== tip.textContent) tip.textContent = nowText;
+      positionTip();
+    }, 200);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { addBars(); initTips(); });
+  else { addBars(); initTips(); }
+  setInterval(mirrorLevel, 60);
+})();
+</script>
+  <script>
+  window.__shySetTalkShortcut = function (shortcut) {
+    const platform = navigator.platform;
+    const keys = shortcut.split('+').map(key => key === 'CommandOrControl' ? (/Mac/.test(platform) ? 'Cmd' : 'Ctrl') : key);
+    for (const label of document.querySelectorAll('[data-talk-shortcut]')) {
+      label.replaceChildren(...keys.map(key => Object.assign(document.createElement('kbd'), { textContent: key })));
+    }
+    document.querySelector('#chat .mic').title = `Talk (${keys.join('+')})`;
+    document.querySelector('.micdot').title = `Click or press ${keys.join('+')} to stop listening`;
+  };
+  document.addEventListener('DOMContentLoaded', () => window.__shySetTalkShortcut('CommandOrControl+Shift+Space'), { once: true });
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!/^Linux/.test(navigator.platform) || !window.bobDesktop) return;
+    const controls = document.getElementById('preview-controls');
+    controls.hidden = false;
+    controls.querySelector('.chat').onclick = () => window.bob?.openChat();
+    controls.querySelector('.settings').onclick = () => window.bobDesktop.settings();
+  }, { once: true });
+  </script>
+  <script type="module" crossorigin src="/assets/index-DQBkndVN.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/controller-BRLu_uZQ.js">
+</head>
+<body>
+  <div id="tiles" hidden></div>
+  <video id="mirror" muted playsinline hidden></video>
+  <div id="island" class="idle">
+    <div class="face"><canvas></canvas><div class="shy-face"></div></div>
+    <div class="bar">
+      <div class="ear left"></div><div class="notch"></div>
+      <div class="ear right">
+        <div class="live"></div><button class="micdot" title="Listening hands-free · click or ⇧⌘Space to stop" hidden></button>
+        <div class="window-actions" hidden>
+          <button class="drag" title="Drag to move Shy" aria-label="Drag to move Shy"><svg viewBox="0 0 16 16" stroke-linecap="round"><path d="M5.5 4h.01m0 4h.01m0 4h.01m5-8h.01m0 4h.01m0 4h.01" stroke-width="2.5"/></svg></button>
+          <button class="settings" title="Custom provider settings" aria-label="Custom provider settings"><svg viewBox="0 0 16 16" stroke-linecap="round"><path d="M2.5 4.5h11m-11 7h11M6 2.8v3.4m4 3.6v3.4"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="msg" hidden><div class="title"></div><div class="text"></div><div class="checks"></div><div class="actions"></div><button type="button" class="follow-up">Talk</button><div class="timer"><i></i></div></div>
+      <div id="work" hidden><div class="row"><div class="text"></div><button type="button" class="follow-up">Talk</button><button class="stop">Stop</button></div><div class="title"></div><div class="busy"><i></i></div></div>
+      <div id="chat" hidden>
+        <div class="heard"></div><div class="reply"></div><div class="typing-dots" aria-label="Shy is typing"><span></span><span></span><span></span></div>
+        <div class="row">
+          <textarea placeholder="Talk to me…" aria-label="Message to Shy" maxlength="4000" rows="1"></textarea>
+          <button class="mic" title="Talk (⇧⌘Space)" aria-label="Talk"><svg viewBox="0 0 24 24"><path d="M12 4.5a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0V7A2.5 2.5 0 0 0 12 4.5zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v2.5" /></svg></button>
+          <button type="button" class="send" title="Send message (Ctrl+Enter)" aria-label="Send message" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
+        </div>
+        <div class="composer-footer"><button type="button" class="tuck" title="Collapse island" aria-label="Collapse island"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" /></svg></button></div>
+      </div>
+    </div>
+  </div>
+  <div id="bobTip" hidden></div>
+  <div id="preview-controls" hidden><button type="button" class="chat">Chat</button><button type="button" class="settings">Settings</button></div>
+  <div id="hint">
+    <span><svg viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v3"/></svg>Click to talk</span>
+    <span class="sep"></span>
+    <span class="talk"><span data-talk-shortcut><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></span> hands-free</span>
+    <span class="stop"><i></i>Listening · <span data-talk-shortcut><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></span> to stop</span>
+    <span class="sep"></span>
+    <span id="dictate-hint">Hold <kbd>fn</kbd> to dictate</span>
+  </div>
+  <pre id="rig" hidden></pre>
+  <pre id="debug" hidden>debug: waiting for the first second…</pre>
+</body>
+</html>

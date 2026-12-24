@@ -37,7 +37,8 @@ jobs:
           sudo apt-get install -y ./dist/*.deb xvfb xauth dbus-x11
           test "$(stat -c '%a' /opt/shy/chrome-sandbox)" = 4755
           xvfb-run -a dbus-run-session -- python3 build/smoke.py /usr/bin/shy
-          xvfb-run -a node build/input-check.mjs
+          # Keep the pointer position between independent xdotool connections.
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" node build/input-check.mjs
       - name: Mount the DMG, copy Shy, verify the signature and launch
         if: runner.os == 'macOS'
         run: |
@@ -49,6 +50,16 @@ jobs:
           codesign --verify --deep --strict "$RUNNER_TEMP/Shy.app"
           python3 build/smoke.py "$RUNNER_TEMP/Shy.app/Contents/MacOS/Shy"
           node build/input-check.mjs "$RUNNER_TEMP/Shy.app/Contents/Helpers/ShyInput"
+      - name: Verify cross-built Apple Silicon disk image on Intel
+        if: matrix.target == 'darwin-x64'
+        run: |
+          python3 build/desktop.py darwin-arm64
+          mount="$RUNNER_TEMP/ArmImage"
+          hdiutil attach dist/*arm64.dmg -mountpoint "$mount" -nobrowse
+          codesign --verify --deep --strict "$mount/Shy.app"
+          lipo -verify_arch arm64 "$mount/Shy.app/Contents/MacOS/Shy"
+          lipo -verify_arch arm64 "$mount/Shy.app/Contents/Helpers/ShyInput"
+          hdiutil detach "$mount"
       - uses: actions/upload-artifact@v6
         with:
           name: Shy-${{ matrix.target }}

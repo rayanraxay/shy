@@ -34,10 +34,19 @@ a {text-decoration:none}
 .wordmark:hover img {transform:rotate(-11deg)}
 .source {gap:8px;border:1px solid var(--line);border-radius:100px;padding:9px 15px}
 .source:hover {background:var(--soft)}
-.theme {position:relative;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;margin-left:-24px}
-.theme select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
-.theme:focus-within {outline:3px solid var(--blue);outline-offset:3px}
-.theme:hover {background:var(--soft)}
+.theme {position:relative;z-index:5;margin-left:-24px}
+.theme-toggle {display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;transition:background .2s,border-color .2s}
+.theme-toggle:hover,.theme-toggle[aria-expanded=true] {background:var(--soft)}
+.theme-toggle[aria-expanded=true] {border-color:var(--blue);color:var(--blue)}
+.theme-toggle:focus-visible {outline-offset:3px;outline-width:2px}
+#theme-menu {position:absolute;right:0;top:calc(100% + 9px);width:196px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px #16223520,0 2px 6px #1622350c}
+[data-theme=dark] #theme-menu {background:#19222f;box-shadow:0 16px 40px #0006,0 2px 6px #0002}
+#theme-menu button {width:100%;display:flex;align-items:center;gap:10px;padding:0 12px;min-height:42px;border-radius:10px;font-size:.875rem;font-weight:600;letter-spacing:-.015em;text-align:left}
+#theme-menu svg {width:17px;height:17px}
+#theme-menu button:hover,#theme-menu button:focus-visible {background:var(--soft)}
+#theme-menu button:focus-visible {outline:2px solid var(--blue);outline-offset:-2px}
+#theme-menu [aria-checked=true] {color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,transparent)}
+#theme-menu [aria-checked=true]::after {content:"";margin-left:auto;width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 .external {width:16px;height:16px}
 .nav nav a:not(.source):hover,.more:hover,.footer a:hover,.download-title a:hover {color:var(--blue)}
 
@@ -108,11 +117,9 @@ h3 {font-size:clamp(1.24rem,1.8vw,1.65rem);letter-spacing:-.04em;line-height:1.2
 .features button[aria-expanded=true],.features button:hover {color:var(--blue)}
 .features p {margin:0 0 26px 38px;color:var(--muted);line-height:1.8}
 .shots {min-width:0}
-.shots a {position:relative;display:grid;align-items:center;overflow:hidden;border-radius:18px;aspect-ratio:1470/1035;background:radial-gradient(ellipse at 50% 30%,#353f56,#141821 80%);box-shadow:0 24px 40px -24px #10182e66}
-.shots a+a {margin-top:20px}
-.shots [hidden]+a {margin-top:0}
-.shots img {width:100%;height:auto;display:block;transition:transform .55s}
-.shots a:hover img {transform:scale(1.025)}
+.shots > div {position:relative;display:grid;align-items:center;overflow:hidden;border-radius:18px;aspect-ratio:1470/1035;background:radial-gradient(ellipse at 50% 30%,#353f56,#141821 80%);box-shadow:0 24px 40px -24px #10182e66}
+.shots > div:not([hidden])+div {margin-top:20px}
+.shots img {width:100%;height:auto;display:block}
 #island-shot img {width:135%;max-width:none;justify-self:center;mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
 #island-shot {grid-template-columns:minmax(0,1fr)}
 #download {border-top:1px solid var(--line)}
@@ -211,7 +218,7 @@ h3 {font-size:clamp(1.24rem,1.8vw,1.65rem);letter-spacing:-.04em;line-height:1.2
   .demo[data-step="talk"] .request span:nth-child(2) {animation-delay:.38s}
   .demo[data-step="talk"] .request span:nth-child(3) {animation-delay:.64s}
   .demo[data-step="talk"] .request span:nth-child(4) {animation-delay:1.28s}
-  .demo[data-step="done"] :is(.result,.done),.shots a:not([hidden]) {animation:enter .4s backwards}
+  .demo[data-step="done"] :is(.result,.done),.shots > div:not([hidden]) {animation:enter .4s backwards}
   .features p:not([hidden]) {animation:arrive .3s backwards}
   .paused :is(.birds,.landscape,.island *) {animation-play-state:paused!important}
 }

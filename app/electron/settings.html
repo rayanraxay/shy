@@ -222,10 +222,20 @@
             <label class="speech-field" for="speechUrl">API base URL
               <input id="speechUrl" type="url" maxlength="2048" autocomplete="off" placeholder="https://provider.example/v1">
             </label>
-            <div class="pair">
-              <label>Model ID<input id="speechModel" list="speechModelSuggestions" maxlength="256" autocomplete="off"><datalist id="speechModelSuggestions"></datalist></label>
-              <label>Spoken language <span class="hint">(optional)</span><input id="groqLanguage" maxlength="2" autocomplete="off" placeholder="Auto-detect · ur for Urdu" aria-describedby="speechLanguageHint"></label>
+            <div class="pair speech-model-row">
+              <div class="model-field">
+                <span id="speechModelPickerLabel">Available models</span>
+                <button id="speechModelSelect" class="search-picker" type="button" popovertarget="speechModelPopup" aria-haspopup="dialog" aria-labelledby="speechModelPickerLabel speechModelSelectText" disabled>
+                  <span id="speechModelSelectText">Fetch models first…</span>
+                </button>
+                <div id="speechModelPopup" class="search-popup" popover role="dialog" aria-labelledby="speechModelPickerLabel">
+                  <div class="model-popup-search"><input id="speechModelFilter" type="search" aria-label="Search transcription models" placeholder="Search models…" autocomplete="off"></div>
+                  <div id="speechModelResults" class="search-results" aria-label="Matching transcription models"></div>
+                </div>
+              </div>
+              <label>Model ID<input id="speechModel" maxlength="256" autocomplete="off" placeholder="Enter or choose a model ID"></label>
             </div>
+            <label class="speech-field">Spoken language <span class="hint">(optional)</span><input id="groqLanguage" maxlength="2" autocomplete="off" placeholder="Auto-detect · ur for Urdu" aria-describedby="speechLanguageHint"></label>
             <label class="speech-field" for="speechKey">API key
               <input id="speechKey" type="password" maxlength="8192" autocomplete="off" spellcheck="false">
             </label>
@@ -233,6 +243,7 @@
             <p class="hint" id="speechLanguageHint">Leave blank so your transcription model can detect any language it supports. Use <strong>ur</strong> for Urdu or <strong>hi</strong> for Hindi if Auto chooses the wrong script.</p>
           </div>
           <div class="row">
+            <button type="button" id="fetchSpeechModels" hidden disabled>Fetch models</button>
             <button type="submit" id="saveSpeech" class="primary" disabled>Save provider</button>
             <button type="button" id="groqKeys" hidden>Get an API key</button>
             <button type="button" id="openaiKeys" hidden>Get an OpenAI API key</button>

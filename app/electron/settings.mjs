@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { readCustomProvider, saveCustomProvider } from '../server/custom-provider.ts';
 import { readVoiceSettings, REPLY_LANGUAGES, saveVoiceSettings, SPEAKING_VOICES, speechPlan, voiceCatalog } from '../server/voice-settings.ts';
-import { EMPTY_PROMPTS, DEFAULT_CLEANUP_PROMPT, DEFAULT_CONTEXT_PROMPT, GROQ_SPEECH_MODELS, GROQ_CLEANUP_MODEL, GROQ_CLEANUP_MODELS, GROQ_VISION_MODEL, OPENAI_TRANSCRIPTION_MODEL, OPENAI_TRANSCRIPTION_URL, listGroqModels, voiceEndpoint } from '../server/groq-speech.ts';
+import { EMPTY_PROMPTS, DEFAULT_CLEANUP_PROMPT, DEFAULT_CONTEXT_PROMPT, GROQ_SPEECH_MODELS, GROQ_CLEANUP_MODEL, GROQ_CLEANUP_MODELS, GROQ_VISION_MODEL, OPENAI_TRANSCRIPTION_MODEL, OPENAI_TRANSCRIPTION_URL, listGroqModels, listTranscriptionModels, voiceEndpoint } from '../server/groq-speech.ts';
 
 const speechFile = home => path.join(home, 'speech-provider.json');
 export const DEFAULT_CURSOR_SIZE = 25;
@@ -244,6 +244,24 @@ export function providerSettings(home, activate, hooks = {}) {
     if (!authorized(event)) return { error: 'Settings are unavailable.' };
     try { return publicSpeechProvider(); }
     catch { return { error: 'Could not read transcription settings.' }; }
+  });
+  ipcMain.handle('settings:speech-models', async (event, request) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    const provider = String(request?.providerId || '').trim();
+    if (provider === 'local' || !hasSpeechPreset(provider)) return { error: 'Choose a cloud transcription provider first.' };
+    try {
+      const saved = readSpeechProvider(home);
+      const stored = selectedSpeechEndpoint(saved, provider);
+      const url = textField(request?.url, 2048) || stored.url;
+      let apiKey = textField(request?.apiKey, 8192);
+      if (!apiKey && stored.encryptedKey && stored.url) {
+        try { if (voiceEndpoint(stored.url, 'models') === voiceEndpoint(url, 'models')) apiKey = speechKey(stored.encryptedKey); }
+        catch { /* validation below reports an invalid URL */ }
+      }
+      return await listTranscriptionModels({ url, apiKey });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Could not fetch speech models.' };
+    }
   });
   let savingSpeech = false;
   ipcMain.handle('settings:speech-save', async (event, request) => {

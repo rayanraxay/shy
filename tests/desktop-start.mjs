@@ -18,7 +18,23 @@ test('Windows startup waits for readiness, never sends cancelled work, and shows
     process.chdir(cwd);
     fs.rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:75});
   });
-  const {opensky,completionReply,applyDesktopIdentity} = await import('../app/server/opensky.ts');
+  const {opensky,completionReply,completionOutcome,unverifiedReply,isGenericFailure,applyDesktopIdentity} = await import('../app/server/opensky.ts');
+  assert.equal(unverifiedReply('Please open Downloads.'),'I couldn’t open Downloads.');
+  assert.equal(unverifiedReply('Can you type "my secret" into the password field?'),'I couldn’t type into the password field.');
+  assert.doesNotMatch(unverifiedReply('type "my secret"'),/my secret/);
+  assert.equal(unverifiedReply('what is the capital of France?'),'I couldn’t answer “what is the capital of France”.');
+  assert.equal(unverifiedReply('do the thing'),'I couldn’t do the thing.');
+  assert.equal(unverifiedReply('explain gravity'),'I couldn’t explain gravity.');
+  assert.equal(unverifiedReply(''),'I couldn’t do that.');
+  assert.ok(unverifiedReply('open '+'a very long request '.repeat(12)).length<100);
+  for (const generic of ['I couldn’t verify that the action took effect.','I couldn\'t confirm the result.','I could not check the action.']) assert.equal(isGenericFailure(generic),true,generic);
+  for (const specific of ['I couldn’t find the Save button.','I couldn’t verify the Save button.']) assert.equal(isGenericFailure(specific),false,specific);
+  const unverified = completionOutcome('SHY_RESULT: verified\nOpened Downloads.',false,true,undefined,'open Downloads');
+  assert.deepEqual(unverified,{text:'I couldn’t open Downloads.',verify:true});
+  assert.equal(completionReply('SHY_RESULT: unverified\nI couldn’t verify that the action took effect.',false,true,undefined,'search for weather'),'I couldn’t search for weather.');
+  assert.equal(completionReply('SHY_RESULT: unverified\nI couldn’t find the Save button.',false,true,undefined,'save the note'),'I couldn’t find the Save button.');
+  assert.equal(completionReply('Done.',false,true,undefined,'open Notepad'),'I couldn’t open Notepad.');
+  assert.equal(completionReply('SHY_RESULT: answer\nWhich folder?',false,true,undefined,'delete the file'),'Which folder?');
   for (const content of ['You are OpenSky, an assistant.', [{type:'text',text:'You are OpenSky, an assistant.'}]]) {
     const system = {content};
     assert.equal(applyDesktopIdentity(system,'Check the result.'),true);

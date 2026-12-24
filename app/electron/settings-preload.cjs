@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('bobSettings', {
   motion: value => ipcRenderer.invoke('settings:motion', value),
   asrState: () => ipcRenderer.invoke('settings:asr-state'),
   speechGet: () => ipcRenderer.invoke('settings:speech-get'),
+  speechModels: (request) => ipcRenderer.invoke('settings:speech-models', request),
   speechSave: (config) => ipcRenderer.invoke('settings:speech-save', config),
   cleanupSave: (config) => ipcRenderer.invoke('settings:cleanup-save', config),
   speechExtrasSave: (config) => ipcRenderer.invoke('settings:speech-extras-save', config),

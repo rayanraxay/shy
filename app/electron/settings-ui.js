@@ -219,7 +219,9 @@ for (const button of tabs) {
     next.click();
   });
   button.addEventListener('click', () => {
-    if (modelPopup.matches(':popover-open')) modelPopup.hidePopover();
+    for (const popup of [modelPopup, $('speechModelPopup')]) {
+      if (popup.matches(':popover-open')) popup.hidePopover();
+    }
     for (const b of tabs) {
       b.classList.toggle('active', b === button);
       b.setAttribute('aria-selected', String(b === button));
@@ -549,6 +551,97 @@ $('asrSearch').addEventListener('input', () => { if (asrStateCache) renderAsr(as
 
 let savedSpeech;
 let loadingSpeech = false;
+let speechFetchedModels = null;
+let speechFetchSignature = '';
+let fetchingSpeechModels = false;
+const speechModelPopup = $('speechModelPopup');
+const speechModelFilter = $('speechModelFilter');
+const speechModelResults = $('speechModelResults');
+const speechModelPicker = $('speechModelSelect');
+
+function updateSpeechModelPickerText() {
+  const model = $('speechModel').value.trim();
+  $('speechModelSelectText').textContent = speechFetchedModels?.includes(model) ? model
+    : speechFetchedModels?.length ? 'Choose from fetched models…'
+    : speechFetchedModels ? 'No models returned' : 'Fetch models first…';
+}
+
+function fillSpeechModels(models) {
+  if (speechModelPopup.matches(':popover-open')) speechModelPopup.hidePopover();
+  speechFetchedModels = models;
+  speechModelPicker.disabled = !models?.length;
+  updateSpeechModelPickerText();
+}
+
+function positionSpeechPopup() {
+  positionPickerPopup(speechModelPopup, speechModelPicker);
+}
+
+function pickSpeechModel(id) {
+  $('speechModel').value = id;
+  updateSpeechModelPickerText();
+  speechModelPopup.hidePopover();
+  speechModelPicker.focus();
+}
+
+function renderSpeechModelResults() {
+  const query = speechModelFilter.value.trim().toLowerCase();
+  const matches = (speechFetchedModels ?? []).filter(id => id.toLowerCase().includes(query));
+  const selected = $('speechModel').value.trim();
+  speechModelResults.replaceChildren(...matches.map(id => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = id;
+    if (id === selected) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => pickSpeechModel(id));
+    return button;
+  }));
+  if (!matches.length) {
+    const empty = document.createElement('p');
+    empty.setAttribute('role', 'status');
+    empty.textContent = 'No matching models.';
+    speechModelResults.append(empty);
+  }
+  speechModelResults.scrollTop = 0;
+  positionSpeechPopup();
+}
+
+speechModelPopup.addEventListener('beforetoggle', event => {
+  if (event.newState !== 'open') return;
+  speechModelFilter.value = '';
+  renderSpeechModelResults();
+  positionPickerPopup(speechModelPopup, speechModelPicker, true);
+});
+speechModelPopup.addEventListener('toggle', event => {
+  if (event.newState === 'open') speechModelFilter.focus({ preventScroll: true });
+});
+speechModelFilter.addEventListener('input', renderSpeechModelResults);
+speechModelPopup.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    speechModelPopup.hidePopover();
+    speechModelPicker.focus();
+    return;
+  }
+  const buttons = Array.from(speechModelResults.querySelectorAll('button'));
+  if (event.target === speechModelFilter && event.key === 'Enter' && buttons.length) {
+    event.preventDefault();
+    pickSpeechModel(buttons[0].textContent);
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const current = buttons.indexOf(document.activeElement);
+    const next = event.key === 'ArrowDown' ? buttons[Math.min(buttons.length - 1, current + 1)] : buttons[current - 1];
+    (next ?? speechModelFilter).focus();
+  }
+});
+addEventListener('resize', positionSpeechPopup);
+document.querySelector('main').addEventListener('scroll', positionSpeechPopup);
+$('speechModel').addEventListener('input', updateSpeechModelPickerText);
+$('speechUrl').addEventListener('input', () => {
+  speechFetchSignature = '';
+  fillSpeechModels(null);
+  setStatus('speechStatus', '');
+});
 
 function showSpeechForm() {
   const provider = $('speechProvider').value;
@@ -558,12 +651,18 @@ function showSpeechForm() {
   $('groqFields').hidden = provider === 'local';
   $('speechUrl').value = endpoint?.url ?? '';
   $('speechModel').value = endpoint?.model ?? '';
-  $('speechModelSuggestions').replaceChildren(...(groq ? savedSpeech.models : []).map(entry => new Option(entry.id)));
+  const signature = `${provider}|${$('speechUrl').value.trim()}`;
+  if (signature !== speechFetchSignature) {
+    speechFetchSignature = signature;
+    fillSpeechModels(null);
+  } else updateSpeechModelPickerText();
   $('speechKey').value = '';
   $('speechKey').placeholder = endpoint?.hasKey ? 'Key saved for this URL · enter only to replace' : endpoint?.requiresKey ? 'Enter API key' : 'Optional';
   $('groqKeys').hidden = !groq;
   $('openaiKeys').hidden = !openai;
   $('forgetGroqKey').hidden = !endpoint?.hasKey;
+  $('fetchSpeechModels').hidden = provider === 'local';
+  $('fetchSpeechModels').disabled = provider === 'local' || fetchingSpeechModels;
   if (provider !== 'local') cancelSpeakTest();
   $('saveSpeech').textContent = provider === 'local' ? 'Use local Whisper' : 'Save provider';
 }
@@ -599,7 +698,7 @@ async function saveSpeechProvider(forgetKey = false) {
   if ($('saveSpeech').disabled) return;
   const selected = $('speechProvider').value;
   const provider = forgetKey ? 'local' : selected;
-  const fields = ['speechProvider', 'speechUrl', 'speechModel', 'groqLanguage', 'speechKey', 'saveSpeech', 'forgetGroqKey'].map($);
+  const fields = ['speechProvider', 'speechUrl', 'speechModel', 'groqLanguage', 'speechKey', 'saveSpeech', 'forgetGroqKey', 'fetchSpeechModels'].map($);
   fields.forEach(field => { field.disabled = true; });
   setStatus('speechStatus', 'Saving…');
   try {
@@ -615,8 +714,39 @@ async function saveSpeechProvider(forgetKey = false) {
       : provider !== 'local' ? 'Saved. Shy will try this endpoint on the next voice clip.'
       : 'Saved. Shy is using local Whisper.');
   } catch (error) { setStatus('speechStatus', error.message, true); }
-  finally { fields.forEach(field => { field.disabled = false; }); }
+  finally {
+    fields.forEach(field => { field.disabled = false; });
+    $('fetchSpeechModels').disabled = $('speechProvider').value === 'local' || fetchingSpeechModels;
+    $('fetchSpeechModels').hidden = $('speechProvider').value === 'local';
+  }
 }
+
+$('fetchSpeechModels').addEventListener('click', async () => {
+  const button = $('fetchSpeechModels');
+  if (fetchingSpeechModels) return;
+  const provider = $('speechProvider').value;
+  const request = { providerId: provider, url: $('speechUrl').value.trim(), apiKey: $('speechKey').value };
+  fetchingSpeechModels = true;
+  button.disabled = true;
+  setStatus('speechStatus', 'Fetching models…');
+  try {
+    const result = await api.speechModels(request);
+    if (provider !== $('speechProvider').value || request.url !== $('speechUrl').value.trim()) {
+      setStatus('speechStatus', 'The provider or URL changed. Fetch models again.', true);
+      return;
+    }
+    if (result?.error) return setStatus('speechStatus', result.error, true);
+    const models = Array.isArray(result?.models) ? result.models : [];
+    speechFetchSignature = `${provider}|${request.url}`;
+    fillSpeechModels(models);
+    setStatus('speechStatus', models.length ? `Found ${models.length} transcription models. Choose one from the list.`
+      : 'No transcription models were listed. Enter the model ID manually.', !models.length);
+  } catch (error) { setStatus('speechStatus', String(error), true); }
+  finally {
+    fetchingSpeechModels = false;
+    button.disabled = $('speechProvider').value === 'local';
+  }
+});
 
 $('speechProvider').addEventListener('change', () => {
   showSpeechForm();

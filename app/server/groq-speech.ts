@@ -59,6 +59,36 @@ async function groqRequest(route: string, apiKey: string, body?: FormData | stri
   throw new ProviderError(`${name} could not complete the request (HTTP ${response.status}).`, response.status);
 }
 
+const transcriptionModel = /(?:whisper|transcrib|transcription|speech[-_ ]?to[-_ ]?text|\bstt\b|voxtral|parakeet|sensevoice|funasr|wav2vec|canary)/i;
+
+export async function listTranscriptionModels(config: { url: string; apiKey?: string }) {
+  const target = voiceEndpoint(config.url, 'models');
+  const apiKey = String(config.apiKey ?? '').trim();
+  let response: Response;
+  try {
+    response = await fetch(target, {
+      headers: { Accept: 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      redirect: 'error', signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new Error('Could not reach the speech provider.');
+  }
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    if (response.status === 401 || response.status === 403) throw new Error('The speech provider rejected the API key.');
+    if (response.status === 404) throw new Error('This endpoint doesn’t list models. Enter the model ID manually.');
+    if (response.status === 429) throw new Error('The speech provider is rate limited. Try again shortly.');
+    throw new Error(`Could not fetch speech models (HTTP ${response.status}).`);
+  }
+  const data = await response.json().catch(() => null);
+  const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : null;
+  if (!list) throw new Error('The endpoint didn’t return a model list.');
+  const ids = [...new Set(list.filter((entry: any) => entry?.active !== false)
+    .map((entry: any) => typeof entry === 'string' ? entry : String(entry?.id ?? entry?.name ?? '')).filter(Boolean))] as string[];
+  const spoken = ids.filter(id => transcriptionModel.test(id));
+  return { models: (spoken.length ? spoken : ids).slice(0, 300), total: ids.length };
+}
+
 export async function listGroqModels(apiKey: string): Promise<Set<string>> {
   const response = await groqRequest('models', apiKey);
   const result = await response.json().catch(() => null);

@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <script src="theme.js?v=8"></script>
-  <title>Shy — Open-source Skydive alternative for Windows</title>
-  <meta name="description" content="You talk. Shy does. Download Shy, an open-source voice assistant with desktop automation on Windows and chat and cloud voice previews for macOS and Linux.">
+  <title>Shy — Open-source Skydive alternative for Windows, macOS and Linux</title>
+  <meta name="description" content="You talk. Shy does. Download Shy, an open-source voice assistant for desktop tasks on Windows, macOS and Linux.">
   <link rel="canonical" href="https://rayanraxay.github.io/shy/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Shy — You talk. Shy does.">
-  <meta property="og:description" content="An open-source Skydive alternative with Windows desktop control and Mac and Linux chat and voice previews.">
+  <meta property="og:description" content="An open-source Skydive alternative for desktop tasks on Windows, macOS and Linux.">
   <meta property="og:url" content="https://rayanraxay.github.io/shy/">
   <meta property="og:image" content="https://rayanraxay.github.io/shy/assets/screenshots/windows-island.png">
   <meta property="og:image:alt" content="Shy's Windows island with a sample request in the chat composer">
@@ -22,9 +22,9 @@
   <link rel="stylesheet" href="assets/shy-motion.css">
   <link rel="stylesheet" href="style.css?v=8">
   <script src="assets/shy-motion.js" defer></script>
-  <script src="site.js" defer></script>
+  <script src="site.js?v=7" defer></script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Shy","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows; macOS (preview); Debian and Ubuntu (preview)","softwareVersion":"0.0.6","url":"https://rayanraxay.github.io/shy/","downloadUrl":"https://github.com/rayanraxay/shy/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Shy","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows; macOS; Debian and Ubuntu","softwareVersion":"0.0.7","url":"https://rayanraxay.github.io/shy/","downloadUrl":"https://github.com/rayanraxay/shy/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
 </head>
 <body>
@@ -74,9 +74,9 @@
       </svg>
       <div class="pitch wrap">
         <h1 id="headline">You talk. <em>Shy does.</em></h1>
-        <p class="lede">Shy is an open-source Skydive alternative for Windows. Open files, type messages, and switch apps with your voice.</p>
+        <p class="lede">Shy is an open-source Skydive alternative. Open folders, type messages and switch apps with your voice.</p>
         <div class="actions">
-          <a class="button" href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Setup-0.0.6-x64.exe"><svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows</a>
+          <a class="button" href="https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-Setup-0.0.7-x64.exe"><svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows</a>
           <a class="more" href="#download">All downloads <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></a>
         </div>
       </div>
@@ -100,7 +100,7 @@
         <div class="features">
           <section>
             <h3><button aria-controls="island-shot"><span>01</span>Talk or type</button></h3>
-            <p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> on Windows and say what you need. Prefer to type? Open the island and write your request.</p>
+            <p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> to talk. On Mac, use <kbd>Cmd</kbd> in place of Ctrl. You can also type your request.</p>
           </section>
           <section>
             <h3><button aria-controls="voice-shot"><span>02</span>Pick a voice</button></h3>
@@ -108,7 +108,7 @@
           </section>
           <section>
             <h3><button aria-controls="control-shot"><span>03</span>Decide when Shy asks</button></h3>
-            <p>Ask Shy to pause before every action or just the risky ones. You can also change the shortcut and take over with your mouse.</p>
+            <p>Set when Shy asks for approval. On Mac and Linux, Shy always asks before sharing your screen or using the mouse or keyboard.</p>
           </section>
         </div>
         <div class="shots" aria-label="Windows screenshots">
@@ -125,13 +125,13 @@
       </div>
     </section>
     <section id="download" class="section wrap">
-      <div class="download-title"><h2>Get <em>Shy.</em></h2><a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.6">Release 0.0.6 <svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
+      <div class="download-title"><h2>Get <em>Shy.</em></h2><a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.7">Release 0.0.7 <svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
       <div class="downloads">
-        <article><h3>Windows</h3><p>Desktop control, chat and voice.<small>Unsigned installer</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Setup-0.0.6-x64.exe">Windows x64 EXE <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
-        <article><h3>macOS <small>Preview</small></h3><p>Chat and cloud voice.<small>Unnotarized</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-arm64.zip">Apple Silicon ZIP <svg aria-hidden="true"><use href="#download-icon"/></svg></a><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-x64.zip">Intel Mac ZIP <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
-        <article><h3>Linux <small>Preview</small></h3><p>Chat and cloud voice.<small><code>sudo apt install ./shy-preview_0.0.6_amd64.deb</code></small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.6/shy-preview_0.0.6_amd64.deb">Debian / Ubuntu x64 DEB <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
+        <article><h3>Windows</h3><p>Desktop control, chat and voice.<small>Unsigned installer</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-Setup-0.0.7-x64.exe">Windows x64 EXE <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
+        <article id="mac"><h3>macOS</h3><p>Desktop tasks, chat and voice.<small>macOS 13+ · Not notarized</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-arm64.dmg">Apple Silicon DMG <svg aria-hidden="true"><use href="#download-icon"/></svg></a><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-x64.dmg">Intel Mac DMG <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
+        <article><h3>Linux</h3><p>Desktop tasks, chat and voice.<small>Mouse and keyboard require X11</small></p><div><a href="https://github.com/rayanraxay/shy/releases/download/v0.0.7/shy_0.0.7_amd64.deb">Debian / Ubuntu x64 DEB <svg aria-hidden="true"><use href="#download-icon"/></svg></a></div></article>
       </div>
-      <p class="note">Desktop control is Windows-only. The macOS and Linux previews haven’t been tested on those systems. <a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.6">Setup and checksums <svg aria-hidden="true"><use href="#arrow"/></svg></a></p>
+      <p class="note">On Mac and Linux, choose a transcription provider or install whisper.cpp to use voice. <a href="https://github.com/rayanraxay/shy/releases/tag/v0.0.7">Setup and checksums <svg aria-hidden="true"><use href="#arrow"/></svg></a></p>
     </section>
   </main>
   <footer class="wrap footer"><a href="#top">Shy ↑</a><span>Made by <a href="https://github.com/rayanraxay">rayanraxay</a> with <a href="https://github.com/Souravdey777/notchling">Notchling</a> and <a href="https://github.com/Abhishek764/opensky">OpenSky</a>.</span></footer>

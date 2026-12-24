@@ -1,4 +1,16 @@
 const demo = document.querySelector('.demo');
+const mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
+const linux = /Linux x86_64/.test(navigator.platform) && !/Android|CrOS/.test(navigator.userAgent);
+if (mac || linux) {
+  const download = document.querySelector('.actions .button');
+  download.querySelector('use').setAttribute('href', '#download-icon');
+  download.lastChild.textContent = mac ? 'Choose your Mac' : 'Download Linux DEB';
+  download.href = mac ? '#mac' : document.querySelector('.downloads a[href$=".deb"]').href;
+  if (mac) {
+    demo.querySelector('.keys kbd').textContent = 'Cmd';
+    demo.setAttribute('aria-label', demo.getAttribute('aria-label').replace('Ctrl', 'Command'));
+  }
+}
 const player = demo.querySelector('.player');
 const face = new ShyFace(document.getElementById('face'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');

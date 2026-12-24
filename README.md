@@ -7,7 +7,7 @@
 
 <h1 align="center">Shy</h1>
 <p align="center"><strong>You talk. Shy does.</strong></p>
-<p align="center">An open-source Skydive alternative with voice-controlled desktop actions on Windows and chat and cloud voice previews for macOS and Linux.</p>
+<p align="center">An open-source Skydive alternative for voice-controlled desktop tasks on Windows, macOS and Linux.</p>
 <p align="center"><a href="https://rayanraxay.github.io/shy/">Website</a> · <a href="https://github.com/rayanraxay/shy/releases/latest">Download Shy</a> · <a href="https://github.com/rayanraxay/shy/issues">Report a problem</a></p>
 
 <p align="center">
@@ -33,12 +33,24 @@ Screenshots show Shy’s Windows interface with demo settings.
 
 | Platform | Installer | What’s available |
 | --- | --- | --- |
-| Windows x64 | [Shy Setup (.exe)](https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Setup-0.0.6-x64.exe) | Desktop actions, chat, and voice. Unsigned. |
-| Mac with Apple Silicon | [Installer ZIP](https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-arm64.zip) | Chat and cloud voice preview. Not notarized. |
-| Intel Mac | [Installer ZIP](https://github.com/rayanraxay/shy/releases/download/v0.0.6/Shy-Preview-0.0.6-mac-x64.zip) | Chat and cloud voice preview. Not notarized. |
-| Debian / Ubuntu x64 | [Debian package (.deb)](https://github.com/rayanraxay/shy/releases/download/v0.0.6/shy-preview_0.0.6_amd64.deb) | Chat and cloud voice preview. |
+| Windows x64 | [Shy Setup (.exe)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-Setup-0.0.7-x64.exe) | Desktop control with OpenSky. Unsigned installer. |
+| Mac with Apple Silicon | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-arm64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
+| Intel Mac | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-x64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
+| Debian / Ubuntu x64 | [Debian package (.deb)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/shy_0.0.7_amd64.deb) | Use X11 for mouse, keyboard and visual tasks. |
 
-The Mac and Linux packages were checked for integrity but have not been run-tested on those platforms. They do not include desktop control. See the [release notes](https://github.com/rayanraxay/shy/releases/tag/v0.0.6) for installation and verification.
+## Mac and Linux setup
+
+Quit any earlier copy of Shy Preview. On Mac, drag Shy from the disk image into Applications. Gatekeeper may block launch because the app is not notarized. On Linux, run `sudo apt install ./shy_0.0.7_amd64.deb` from your download directory.
+
+Open chat with **Cmd + Option + Space** on Mac or **Ctrl + Alt + Space** on Linux. Try **Open Downloads**, **Open Calculator**, **Open github.com** or **Create a folder named Notes in Documents**. These commands work without a model key, including on Wayland. Type **Desktop help** for more examples.
+
+For voice input, choose a transcription service or install `whisper-cli` from whisper.cpp and download a speech model in Settings. Press **Cmd + Shift + Space** on Mac or **Ctrl + Shift + Space** on Linux to talk.
+
+For visual requests, choose an image-capable model and start with **Use my screen to…**. Shy asks before sending up to 12 main-display images to that model, then asks separately before each mouse or keyboard action. Check which app will receive input before approving it. On Mac, grant Accessibility for input and Screen Recording for screen sharing. On Linux, use an X11 session. See the [release notes](https://github.com/rayanraxay/shy/releases/tag/v0.0.7) for installation and checksums.
+
+## Building and testing
+
+With Node 24, run `npm ci --prefix app --ignore-scripts` and `node --test tests/*.mjs`. With Python 3.10+, run `python3 build/desktop.py linux-x64`, or on macOS use `darwin-arm64` or `darwin-x64`. The build verifies the Electron archive and writes the installer to `dist/`. The [desktop workflow](.github/workflows/desktop.yml) checks installed packages on disposable runners.
 
 ## Source and credits
 

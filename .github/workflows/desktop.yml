@@ -1,6 +1,11 @@
 name: Desktop packages
 on:
   workflow_dispatch:
+    inputs:
+      native_arm:
+        description: Also launch on a native Apple Silicon runner
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths: ['app/**', 'build/**', 'tests/**', '.github/workflows/desktop.yml']
@@ -11,14 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            target: linux-x64
-          - runner: macos-26
-            target: darwin-arm64
-          - runner: macos-15-intel
-            target: darwin-x64
-    runs-on: ${{ matrix.runner }}
+        target: ${{ fromJSON(inputs.native_arm && '["linux-x64","darwin-x64","darwin-arm64"]' || '["linux-x64","darwin-x64"]') }}
+    runs-on: ${{ matrix.target == 'linux-x64' && 'ubuntu-24.04' || matrix.target == 'darwin-arm64' && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -57,14 +56,19 @@ jobs:
           mount="$RUNNER_TEMP/ArmImage"
           hdiutil attach dist/*arm64.dmg -mountpoint "$mount" -nobrowse
           codesign --verify --deep --strict "$mount/Shy.app"
-          lipo -verify_arch arm64 "$mount/Shy.app/Contents/MacOS/Shy"
-          lipo -verify_arch arm64 "$mount/Shy.app/Contents/Helpers/ShyInput"
+          lipo "$mount/Shy.app/Contents/MacOS/Shy" -verify_arch arm64
+          lipo "$mount/Shy.app/Contents/Helpers/ShyInput" -verify_arch arm64
           hdiutil detach "$mount"
+      - uses: actions/upload-artifact@v6
+        if: matrix.target == 'darwin-x64'
+        with:
+          name: Shy-arm64-cross
+          path: dist/*arm64.dmg
+          compression-level: 0
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
           name: Shy-${{ matrix.target }}
-          path: |
-            dist/*.dmg
-            dist/*.deb
+          path: ${{ matrix.target == 'linux-x64' && 'dist/*.deb' || matrix.target == 'darwin-x64' && 'dist/*x64.dmg' || 'dist/*arm64.dmg' }}
           compression-level: 0
           if-no-files-found: error

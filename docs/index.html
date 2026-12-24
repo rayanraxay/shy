@@ -10,8 +10,9 @@
   <meta property="og:title" content="Shy — You talk. Shy does.">
   <meta property="og:description" content="An open-source Skydive alternative with Windows desktop control and Mac and Linux chat and voice previews.">
   <meta property="og:url" content="https://rayanraxay.github.io/shy/">
-  <meta property="og:image" content="https://rayanraxay.github.io/shy/assets/shy-dark.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://rayanraxay.github.io/shy/assets/screenshots/windows-island.png">
+  <meta property="og:image:alt" content="Shy's Windows island with a sample request in the chat composer">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/shy-light.png" media="(prefers-color-scheme: light)">
   <link rel="icon" href="assets/shy-dark.png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="style.css">
@@ -21,8 +22,8 @@
 </head>
 <body>
   <header class="wrap nav">
-    <a class="wordmark" href="./">shy<span>.</span></a>
-    <nav aria-label="Main"><a href="#how">How it works</a><a href="#download">Downloads</a><a href="https://github.com/rayanraxay/shy">GitHub ↗</a></nav>
+    <a class="wordmark" href="./"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/shy-dark.png"><img src="assets/shy-light.png" width="38" height="38" alt=""></picture><span>shy<b>.</b></span></a>
+    <nav aria-label="Main"><a href="#how">How it works</a><a href="#screenshots">Screenshots</a><a href="#download">Downloads</a><a href="https://github.com/rayanraxay/shy">GitHub ↗</a></nav>
   </header>
   <main class="wrap">
     <section class="hero">
@@ -32,15 +33,24 @@
         <p class="lede">A Skydive alternative that takes desktop actions on Windows while you watch. Ask in your own words, from a little island that stays close at hand.</p>
         <a class="button" href="#download">Get Shy ↓</a>
       </div>
-      <figure class="demo">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/shy-dark.png">
-          <img src="assets/shy-light.png" width="152" height="152" alt="Shy mascot">
-        </picture>
-        <p class="request">“Open my Downloads folder.”</p>
-        <p class="response"><span aria-hidden="true">↳</span> Downloads is open.</p>
-        <figcaption>Example · Windows desktop control</figcaption>
+      <figure class="product-shot">
+        <img src="assets/screenshots/windows-island.png" width="1140" height="375" alt="Shy’s Windows island with “Open my Downloads folder” in the chat composer">
+        <figcaption>The Windows island · Example request</figcaption>
       </figure>
+    </section>
+    <section id="screenshots" class="section">
+      <p class="eyebrow">Inside Shy</p>
+      <h2>Make it yours.</h2>
+      <div class="screenshots">
+        <figure class="product-shot">
+          <a href="assets/screenshots/voice-settings.png" aria-label="Open the full-size Voice and mic screenshot"><img src="assets/screenshots/voice-settings.png" width="1470" height="1035" loading="lazy" alt="Voice and mic settings with the speaking voice picker open and filtered to American English"></a>
+          <figcaption>Voice &amp; mic · Find the voice you want.</figcaption>
+        </figure>
+        <figure class="product-shot">
+          <a href="assets/screenshots/desktop-controls.png" aria-label="Open the full-size Controls screenshot"><img src="assets/screenshots/desktop-controls.png" width="1470" height="1035" loading="lazy" alt="Controls showing the editable Ctrl+Shift+Space shortcut, approval settings, and cursor customization"></a>
+          <figcaption>Desktop controls · Choose when Shy asks first.</figcaption>
+        </figure>
+      </div>
     </section>
     <section id="how" class="section">
       <p class="eyebrow">How it works</p>

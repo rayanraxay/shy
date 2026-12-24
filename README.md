@@ -10,11 +10,24 @@
 <p align="center">An open-source Skydive alternative with voice-controlled desktop actions on Windows and chat and cloud voice previews for macOS and Linux.</p>
 <p align="center"><a href="https://rayanraxay.github.io/shy/">Website</a> · <a href="https://github.com/rayanraxay/shy/releases/latest">Download Shy</a> · <a href="https://github.com/rayanraxay/shy/issues">Report a problem</a></p>
 
+<p align="center">
+  <img src="docs/assets/screenshots/windows-island.png" width="840" alt="Shy's Windows island with a sample Downloads request in the chat composer">
+</p>
+
 ## A small island for hands-free work
 
 On Windows, press **Ctrl + Shift + Space** and ask Shy to do something, like “Open Downloads.” Watch it work from the compact floating island. You can change the shortcut, choose when desktop actions require approval, and change where Shy stores its settings.
 
 Shy lets you choose a reasoning model and configure transcription separately. You can also choose the language Shy replies in and the voice it speaks with.
+
+## Screenshots
+
+| Voice & mic | Desktop controls |
+| --- | --- |
+| [![Shy Settings with the searchable speaking voice picker open](docs/assets/screenshots/voice-settings.png)](docs/assets/screenshots/voice-settings.png) | [![Shy Settings with the hands-free shortcut, approval policy, and cursor controls](docs/assets/screenshots/desktop-controls.png)](docs/assets/screenshots/desktop-controls.png) |
+| Search speaking voices and configure your mic. | Change your shortcut, approval settings, and cursor. |
+
+Screenshots show Shy’s Windows interface with demo settings.
 
 ## Download
 

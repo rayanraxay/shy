@@ -96,6 +96,11 @@ def mac(arch, temp):
             name = f'icon_{n}x{n}' + ('@2x' if scale == 2 else '') + '.png'
             subprocess.run(['sips','-Z',str(n*scale),APP/'assets/icon/shy-dark.png','--out',icons/name],check=True)
     subprocess.run(['iconutil','-c','icns',icons,'-o',resources/'electron.icns'],check=True)
+    helper = app / 'Contents/Helpers/ShyInput'
+    helper.parent.mkdir(exist_ok=True)
+    triple = ('arm64' if arch == 'arm64' else 'x86_64') + '-apple-macosx13.0'
+    subprocess.run(['xcrun','swiftc','-O','-target',triple,ROOT/'build/ShyInput.swift','-o',helper],check=True)
+    subprocess.run(['codesign','--force','--sign','-',helper],check=True)
     subprocess.run(['codesign','--force','--deep','--sign','-',app],check=True)
     subprocess.run(['codesign','--verify','--deep','--strict',app],check=True)
     (stage / 'Applications').symlink_to('/Applications')
@@ -114,7 +119,7 @@ def add(tar, name, data, mode=0o644):
 def deb(temp):
     dest = OUT / f'shy_{VERSION}_amd64.deb'
     data = temp / 'data.tar.gz'
-    with zipfile.ZipFile(runtime('linux-x64')) as z, tarfile.open(data,'w:gz',compresslevel=5) as tar:
+    with zipfile.ZipFile(runtime('linux-x64')) as z, tarfile.open(data,'w:gz',compresslevel=5,format=tarfile.GNU_FORMAT) as tar:
         files = list(payload())
         directories = {'usr/bin','usr/share/applications','usr/share/pixmaps'}
         directories.update('opt/shy/' + entry.filename.rpartition('/')[0] for entry in z.infolist())
@@ -144,7 +149,7 @@ def deb(temp):
             b'[Desktop Entry]\nType=Application\nName=Shy\nExec=shy\nIcon=shy\nTerminal=false\nCategories=Utility;\n')
         add(tar,'usr/share/pixmaps/shy.png',(APP / 'assets/icon/shy-dark.png').read_bytes())
     control = io.BytesIO()
-    with tarfile.open(fileobj=control,mode='w:gz') as tar:
+    with tarfile.open(fileobj=control,mode='w:gz',format=tarfile.GNU_FORMAT) as tar:
         add(tar,'control',f"""Package: shy
 Version: {VERSION}
 Architecture: amd64

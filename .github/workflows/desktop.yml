@@ -14,7 +14,7 @@ jobs:
         include:
           - runner: ubuntu-24.04
             target: linux-x64
-          - runner: macos-15
+          - runner: macos-26
             target: darwin-arm64
           - runner: macos-15-intel
             target: darwin-x64
@@ -48,7 +48,7 @@ jobs:
           hdiutil detach "$mount"
           codesign --verify --deep --strict "$RUNNER_TEMP/Shy.app"
           python3 build/smoke.py "$RUNNER_TEMP/Shy.app/Contents/MacOS/Shy"
-          node build/input-check.mjs
+          node build/input-check.mjs "$RUNNER_TEMP/Shy.app/Contents/Helpers/ShyInput"
       - uses: actions/upload-artifact@v6
         with:
           name: Shy-${{ matrix.target }}

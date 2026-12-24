@@ -7,7 +7,7 @@ import { complete, provider } from './llm.ts';
 import { approvalMode } from './shy-actions.ts';
 
 const exec = promisify(execFile);
-const macInput = fileURLToPath(new URL('./mac-input.js', import.meta.url));
+const macInput = fileURLToPath(new URL('../../../Helpers/ShyInput', import.meta.url));
 const folders = ['downloads','documents','desktop','pictures','music','videos','home'];
 const apps = {
   calculator: ['Calculator', 'gnome-calculator', 'kcalc', 'galculator', 'mate-calc'],
@@ -69,7 +69,7 @@ export function nativeCommand(platform, action, geometry) {
     text.length <= 1000 && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(text);
   const shortcut = op === 'key' && typeof key === 'string' && Object.hasOwn(keys,key);
   if (!pos && !type && !shortcut && !['scroll up','scroll down'].includes(op)) throw Error('Unsupported desktop action.');
-  if (mac) return ['/usr/bin/osascript', ['-l','JavaScript',macInput, JSON.stringify({
+  if (mac) return [macInput, [JSON.stringify({
     op, x:pos ? x : undefined, y:pos ? y : undefined, text:type ? text : undefined, code:shortcut ? +keys[key][0] : undefined,
     modifier:shortcut && keys[key][1].includes('+') ? 'cmd' : '',
   })]];

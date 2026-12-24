@@ -4,9 +4,10 @@
 import fs from 'node:fs';
 import type Anthropic from '@anthropic-ai/sdk';
 import { env, HOME, loadEnv } from './env.ts';   // first, so BOB_PROVIDER in ~/.bob/.env counts
-import { customEndpoint, readCustomProvider } from './custom-provider.ts';
+import { customEndpoint, readCustomProvider, type CustomProvider } from './custom-provider.ts';
+import { readAcpProfile } from './acp-agent.ts';
 
-export type Provider = 'claude' | 'gemini' | 'local' | 'custom';
+export type Provider = 'claude' | 'gemini' | 'local' | 'custom' | 'acp';
 interface Brain { provider?: Provider; gemini?: { fast?: string; strong?: string }; local?: { url?: string; fast?: string; strong?: string } }
 
 const cfg = (JSON.parse(fs.readFileSync(new URL('../config.json', import.meta.url), 'utf8')) as { brain?: Brain }).brain ?? {};
@@ -22,13 +23,13 @@ let current: Provider = (process.env.BOB_PROVIDER as Provider) || cfg.provider |
 export const provider = () => current;
 /** The tray's Thinks with menu (POST /model). */
 export function setProvider(p: string) {
-  if (p === 'claude' || p === 'gemini' || p === 'local' || p === 'custom') current = p;
+  if (p === 'claude' || p === 'gemini' || p === 'local' || p === 'custom' || (p === 'acp' && readAcpProfile(HOME))) current = p;
   return current;
 }
 
 /** fast: chat, dictation, the risk check and his hands' first try. strong: his hands when the fast one stalls. */
 export function models(): { fast: string; strong: string } {
-  if (current === 'custom') {
+  if (current === 'custom' || current === 'acp') {
     const model = readCustomProvider(HOME)?.model;
     if (!model) throw new LLMError('Set up your custom endpoint in Settings first.');
     return { fast: model, strong: model };
@@ -39,7 +40,7 @@ export function models(): { fast: string; strong: string } {
   return { fast: process.env.BOB_HANDS_MODEL ?? 'claude-haiku-5-5', strong: 'claude-sonnet-5-5' };
 }
 
-export const NAME: Record<Provider, string> = { claude: 'Claude', gemini: 'Gemini', local: 'your local model', custom: 'your custom endpoint' };
+export const NAME: Record<Provider, string> = { claude: 'Claude', gemini: 'Gemini', local: 'your local model', custom: 'your custom endpoint', acp: 'your installed agent' };
 
 /** A failure worth saying out loud, in one sentence for the bubble. */
 export class LLMError extends Error {}
@@ -67,14 +68,15 @@ export const asParts = (blocks: Anthropic.ContentBlockParam[]): Part[] => blocks
 });
 
 /** One chat completion from Gemini or the local model. json: reply as a JSON object. */
-export async function complete(req: { model?: string; system: string; messages: Msg[]; tools?: Tool[]; json?: boolean; maxTokens?: number; signal?: AbortSignal }): Promise<Reply> {
+export async function complete(req: { model?: string; system: string; messages: Msg[]; tools?: Tool[]; json?: boolean; maxTokens?: number; signal?: AbortSignal; endpoint?: CustomProvider }): Promise<Reply> {
   loadEnv();
   const gemini = current === 'gemini';
-  const custom = current === 'custom' ? readCustomProvider(HOME) : undefined;
-  if (current === 'custom' && !custom) throw new LLMError('Set up your custom endpoint in Settings first.');
+  const useCustom = Boolean(req.endpoint) || current === 'custom' || current === 'acp';
+  const custom = req.endpoint ?? (useCustom ? readCustomProvider(HOME) : undefined);
+  if (useCustom && !custom) throw new LLMError('Choose an API provider in Settings → Models for this task.');
   const base = gemini ? 'https://generativelanguage.googleapis.com/v1beta/openai/' : (process.env.BOB_LOCAL_URL ?? cfg.local?.url ?? 'http://localhost:11434/v1/');
   const key = custom ? custom.apiKey : gemini ? env('GEMINI_API_KEY') ?? env('GOOGLE_API_KEY') : env('LOCAL_API_KEY') ?? 'local';
-  if (gemini && !key) throw new LLMError('I need a Gemini key to think: add GEMINI_API_KEY to ~/.bob/.env (menu › Bob\'s brain › Add an API key…).');
+  if (!custom && gemini && !key) throw new LLMError('I need a Gemini key to think: add GEMINI_API_KEY to ~/.bob/.env (menu › Bob\'s brain › Add an API key…).');
   const model = req.model ?? custom?.model ?? models().fast;
   let res: Response;
   try {

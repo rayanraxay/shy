@@ -7,6 +7,7 @@ import readline from 'node:readline';
 import { menuItems } from './menu.mjs';
 import { activeGroqProviders, ISLAND_BACKGROUNDS, motionSettings, providerSettings, readCursorSettings } from './settings.mjs';
 import { readCustomProvider } from '../server/custom-provider.ts';
+import { readAcpProfile } from '../server/acp-agent.ts';
 import { windowsDesktop } from './windows-desktop.mjs';
 import { connectDesktop } from './desktop-tasks.mjs';
 import fs from 'node:fs';
@@ -165,7 +166,7 @@ const post = (route, body, signal) => fetch(`${URL}${route}`, { method: 'POST', 
 let { enabled: cursorEnabled, size: cursorSize, clickEffect } = readCursorSettings(BOB_HOME);
 let lastDesktopPoint;
 
-const openSettings = providerSettings(BOB_HOME, () => chooseProvider('custom'), {
+const openSettings = providerSettings(BOB_HOME, chooseProvider, {
   onSpeechChange: sendSpeechProvider,
   getDataFolder: () => BOB_HOME,
   chooseDataFolder,
@@ -173,7 +174,7 @@ const openSettings = providerSettings(BOB_HOME, () => chooseProvider('custom'), 
   setTalkShortcut,
   windowIcon: windowIconPath,
   applyWindowIcon,
-  getPrefs: () => ({ speak: prefs.speak === true, muted: prefs.muted === true, islandBackground: prefs.islandBackground, motion: prefs.motion }),
+  getPrefs: () => ({ provider: prefs.provider, speak: prefs.speak === true, muted: prefs.muted === true, islandBackground: prefs.islandBackground, motion: prefs.motion }),
   setMotion: motion => {
     const previous = prefs.motion;
     prefs.motion = motion;
@@ -563,10 +564,11 @@ function sendSettings(tries = 20) {
 
 /** Tray › Thinks with: tell the server (it may still be starting, so retry a few times). */
 function sendProvider(tries = 20) {
-  return post('model', { provider: prefs.provider }, AbortSignal.timeout(2500))
-    .then(response => {
+  const provider = prefs.provider;
+  return post('model', { provider }, AbortSignal.timeout(2500))
+    .then(async response => {
       if (!response.ok) throw new Error('Model service unavailable.');
-      return true;
+      return (await response.json()).provider === provider;
     })
     .catch(() => {
       if (tries > 0) setTimeout(() => sendProvider(tries - 1), 1000);
@@ -576,6 +578,7 @@ function sendProvider(tries = 20) {
 function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); if (SERVER_PREFS.includes(key)) sendSettings(); }
 function chooseProvider(id) {
   if (id === 'custom' && !readCustomProvider(BOB_HOME)) return openSettings();
+  if (id === 'acp' && !readAcpProfile(BOB_HOME)) return openSettings();
   prefs.provider = id;
   save();
   return sendProvider();
@@ -732,6 +735,7 @@ async function openMenu(show) {
     version: app.getVersion(), update, listening, micMuted: mic === 0, micFixed: Number.isNaN(mic), visible: win.isVisible(),
     track: now.track ?? null, focusEnds: now.focusEnds ?? 0, prefs, perms: permissions(), windows: WINDOWS, linux: LINUX, talkShortcut,
     customProvider: readCustomProvider(BOB_HOME)?.name,
+    acpAgent: readAcpProfile(BOB_HOME)?.name,
   }, ACTIONS)));
 }
 const trayMenu = () => openMenu((m) => tray.popUpContextMenu(m));

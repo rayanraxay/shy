@@ -68,3 +68,16 @@ test('repeated notes use free space outside a crowded neighborhood', async () =>
   const {x,y,w,h} = ctx.window.shyInk.bounds(note,note.layout);
   assert.ok(x+w<=200 || x>=710 || y+h<=100 || y>=550);
 });
+test('a red overlay box can be removed by name when the engine returned a hex color', async () => {
+  const { syncOverlay, overlayRemoval, forgetOverlayMarks } = await import('../app/server/overlay-memory.ts');
+  const bounds = { x: 0, y: 0, w: 100, h: 100 };
+  syncOverlay('assistant', [
+    { id: 'assistant-1', shape: 'box', color: '#ff3b6b', bounds, position: bounds },
+    { id: 'assistant-2', shape: 'box', color: '#ff933b', bounds, position: bounds },
+  ]);
+  try {
+    assert.deepEqual(overlayRemoval('Remove the red box from the overlay.'), { ids: ['assistant-1'] });
+  } finally {
+    forgetOverlayMarks();
+  }
+});

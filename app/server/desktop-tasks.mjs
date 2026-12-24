@@ -124,6 +124,8 @@ function describe(a) {
   return `${a.op}${a.x == null ? '' : ` at ${a.x}, ${a.y}`}`;
 }
 
+export const asksForScreen = text => /^(?:please )?(?:use|look at|check) (?:my |the )?screen\b/i.test(text);
+
 export async function desktopTask(text, signal, progress, language, {
   platform=process.platform, request=shellRequest, run=exec, model=complete, mode=approvalMode(),
   configured=provider() !== 'claude', limit=12, wait=delay,
@@ -145,8 +147,7 @@ export async function desktopTask(text, signal, progress, language, {
   if (/^(?:desktop help|what can you do)[?.!]*$/i.test(text)) return 'Try “Open Downloads”, “Open Calculator”, “Open github.com”, “Create a folder named Notes in Documents”, “Type Hello” or “Scroll down”. For a visual task, say “Use my screen to …”.';
   let action = parseAction(text);
   const direct = !!action;
-  const explicitScreen = /^(?:please )?(?:use|look at|check) (?:my |the )?screen\b/i.test(text);
-  if (!action && !explicitScreen) {
+  if (!action && !asksForScreen(text)) {
     const answer = await askModel(guidance,text);
     const plan = object(answer);
     if (!plan || (!plan.command && plan.screen !== true)) return answer || 'The model did not return an answer.';

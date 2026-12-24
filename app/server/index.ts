@@ -17,14 +17,16 @@ import { EMPTY_PROMPTS, cleanWithGroq, type GroqCleanup, type VoicePrompts } fro
 import { complete, localTextModel } from './llm.ts';
 import { looksLikeRomanUrdu, readVoiceSettings, replyLanguageInstruction, requestedVoice, saveVoiceSettings, speechPlan, voiceLocales } from './voice-settings.ts';
 import { windowsOpen } from './windows.ts';
-import { desktopErrorMessage, isGenericFailure, opensky, unverifiedReply } from './opensky.ts';
-import { desktopTask, parseAction } from './desktop-tasks.mjs';
+import { desktopErrorMessage, isDirectDesktopTask, isGenericFailure, opensky, unverifiedReply } from './opensky.ts';
+import { asksForScreen, desktopTask, parseAction } from './desktop-tasks.mjs';
 import { approvalMode, browserTab, identity, identityQuestion, normalizeSpeech, removeShyIntroduction, stopTaskRequest, tabRequest, type TabRequest } from './shy-actions.ts';
 import { randomUUID } from 'node:crypto';
 import { searchQuery, searchWeb } from './web-search.ts';
 import { drawingRequest, composeDrawing } from './drawing.ts';
 import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, withOverlayContext } from './overlay-memory.ts';
-import { HOME } from './env.ts';
+import { agentEnvironment, HOME } from './env.ts';
+import { acpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
+import { readCustomProvider, type CustomProvider } from './custom-provider.ts';
 
 const HOST = '127.0.0.1';
 const MAC = process.platform === 'darwin';
@@ -74,12 +76,14 @@ export function broadcast(ev: BuddyEvent) {
 // A risky action OpenSky wants to run shows Bob's native Allow / Cancel card (the same card his hands use).
 let osTaskActive = false;
 let osText = '';
-let osConfirm: { id: string; tab?: { request: TabRequest; token: string } } | null = null;
+let osConfirm: { id: string; tab?: { request: TabRequest; token: string }; decide?: (approved: boolean) => void } | null = null;
 let localTask: AbortController | undefined;
 let engineStart: AbortController | undefined;
 let osHadCard = false;
 let osStep = 0;
 let osTaskTitle = '';
+let desktopRoute = false;
+let desktopEndpoint: CustomProvider | undefined;
 
 // The custom Bob cursor overlay in the Electron shell listens on /desktop-stream.
 const cursorClients = new Set<http.ServerResponse>();
@@ -232,6 +236,8 @@ function osResetUI() {
   localTask?.abort();
   localTask = undefined;
   osTaskActive = false;
+  desktopRoute = false;
+  desktopEndpoint = undefined;
   osConfirm = null;
   osStep = 0;
   osTaskTitle = '';
@@ -252,9 +258,9 @@ function stopShyTask() {
   osResetUI();
 }
 
-function requestApproval(question: string, tab?: { request: TabRequest; token: string }) {
+function requestApproval(question: string, details?: Omit<NonNullable<typeof osConfirm>, 'id'>) {
   const id = `os-${randomUUID()}`;
-  osConfirm = { id, tab };
+  osConfirm = { id, ...details };
   osHadCard = true;
   broadcast({ session: 'hands', state: 'needs_attention', bubble: question, confirm: id, project: 'Shy' });
 }
@@ -266,7 +272,7 @@ async function closeTab(request: TabRequest, controller: AbortController, token?
     const result = await browserTab(request, signal, token, !token && approvalMode() === 'auto');
     if (signal.aborted) return;
     if (result.token && !token) {
-      requestApproval(result.message, { request, token: result.token });
+      requestApproval(result.message, { tab: { request, token: result.token } });
       return;
     }
     osAddAnswer(result.message);
@@ -306,7 +312,7 @@ function cleanupScreenshot(signal: AbortSignal, purpose: 'cleanup' | 'desktop-re
   });
 }
 
-async function verifyDesktopResult(task: string, signal: AbortSignal) {
+async function verifyDesktopResult(task: string, signal: AbortSignal, endpoint: CustomProvider) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(8500)]);
   const image = await cleanupScreenshot(deadline, 'desktop-result');
   const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
@@ -316,14 +322,75 @@ Return two lines: VERIFIED, PARTIAL, or UNCLEAR on the first line, then one shor
     messages: [{ role: 'user', content: [{ type: 'text', text: task },
       { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } }] }],
     maxTokens: 450,
-    signal: deadline,
+    signal: deadline, endpoint,
   });
   const verdict = /^(?:VERIFIED|PARTIAL|UNCLEAR)[ \t]*\r?\n([\s\S]+)$/i.exec(removeShyIntroduction(result.text));
   const sentence = verdict ? removeShyIntroduction(verdict[1]).trim() : '';
   return sentence && !isGenericFailure(sentence) ? sentence : undefined;
 }
 
-function osBeginTask(text: string, voice = false, previousTask = '') {
+let agentChat: AcpSession | undefined;
+let agentTurn: AbortSignal | undefined;
+function closeAgentChat() {
+  agentChat?.close();
+  agentChat = undefined;
+  agentTurn = undefined;
+}
+
+function wantsDesktop(text: string) {
+  const request = text.replace(/^(?:(?:hey|shy|please|(?:can|could|would) you)[,\s]+)+/i, '')
+    .replace(/^(?:in|on) [^,\r\n]{1,100},\s*/i, '');
+  if (parseAction(request) || asksForScreen(request) || isDirectDesktopTask(request)) return true;
+  if (/^(?:double[- ]click|right[- ]click|middle[- ]click|click|tap|hover|hold|press|drag|drop|scroll|type|paste|annotate|highlight|point (?:at|to|out)|draw .{1,80} around)\b/i.test(request)) return true;
+  return /\b(?:my|the|this|current|active|foreground) (?:screen|desktop|window|tab|browser|cursor|pointer)\b/i.test(request)
+    || /\b(?:play|make|move|start)\b.*\bchess\b/i.test(request)
+    || /^(?:open|close|launch|switch to|(?:take|capture) (?:a )?screenshot|desktop help)\b/i.test(request);
+}
+
+async function runAgentChat(text: string, previousTask: string, signal: AbortSignal) {
+  try {
+    const profile = readAcpProfile(HOME);
+    const agent = profile && acpAgent(profile.agentId);
+    if (!profile || !agent) {
+      osAddAnswer('Choose an installed agent in Settings → Models.');
+      return;
+    }
+    if (agentTurn?.aborted || !agentChat?.alive || agentChat.agent.id !== profile.agentId || agentChat.model !== profile.model) {
+      closeAgentChat();
+      agentChat = new AcpSession(agent, { model: profile.model, cwd: acpWorkspace(HOME), env: agentEnvironment() });
+    }
+    agentTurn = signal;
+    const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
+    osWork(`Waiting for ${agent.name}…`);
+    const correction = previousTask ? `\nPrevious request, for context only: ${JSON.stringify(previousTask)}. Follow the correction below.` : '';
+    const result = await agentChat.prompt(
+      `The user is talking to you through Shy. Reply directly and concisely. ${replyLanguageInstruction(replyLanguage, speakingVoice)}${correction}\n\n${text}`, {
+        signal, timeoutMs: 180_000,
+        onUpdate: update => {
+          if (!signal.aborted && update.kind === 'tool' && update.status === 'in_progress') osWork(`${agent.name} is using a tool…`);
+        },
+        onPermission: ({ title, options }) => new Promise<boolean>(resolve => {
+          if (signal.aborted || osConfirm || !options.some(option => option.kind === 'allow_once')) return resolve(false);
+          const abort = () => resolve(false);
+          signal.addEventListener('abort', abort, { once: true });
+          requestApproval(`${agent.name} requests permission: ${title}`, { decide: approved => {
+            signal.removeEventListener('abort', abort);
+            resolve(approved);
+          } });
+        }),
+      },
+    );
+    if (!signal.aborted) osAddAnswer(removeShyIntroduction(result.text) || `${agent.name} did not return a reply.`);
+  } catch (error) {
+    if (!signal.aborted) osAddAnswer(error instanceof AcpError ? error.message
+      : 'The installed agent couldn’t finish that request; check its connection in Settings → Models.');
+  } finally {
+    if (agentTurn === signal) agentTurn = undefined;
+    if (!signal.aborted) osResetUI();
+  }
+}
+
+function osBeginTask(text: string, voice = false, previousTask = '', continueDesktop = false) {
   osTaskActive = true;
   osText = '';
   osStep = 0;
@@ -378,6 +445,7 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
   }
   const tab = WINDOWS && tabRequest(text);
   if (tab) {
+    desktopRoute = true;
     localTask = new AbortController();
     void closeTab(tab, localTask);
     return;
@@ -406,7 +474,9 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
     }).finally(() => { if (!signal.aborted) osResetUI(); });
     return;
   }
-  const query = !WINDOWS && parseAction(text) ? undefined : searchQuery(text);
+  const selectedProvider = provider();
+  const directDesktop = continueDesktop || wantsDesktop(text);
+  const query = (selectedProvider === 'acp' && directDesktop) || (!WINDOWS && parseAction(text)) ? undefined : searchQuery(text);
   if (query) {
     localTask = new AbortController();
     const { signal } = localTask;
@@ -419,12 +489,28 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
     });
     return;
   }
+  const endpoint = readCustomProvider(HOME);
+  if (selectedProvider === 'acp') {
+    if (!directDesktop) {
+      localTask = new AbortController();
+      void runAgentChat(text, previousTask, localTask.signal);
+      return;
+    }
+    if (!endpoint && (WINDOWS || !parseAction(text))) {
+      osAddAnswer('Choose a vision API provider in Settings → Models to control your desktop.');
+      osResetUI();
+      return;
+    }
+  }
+  desktopRoute = true;
+  desktopEndpoint = endpoint;
   if (!WINDOWS && process.env.BOB_WEB_ROOT) {
     localTask = new AbortController();
     const { signal } = localTask;
     const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
     osWork('Thinking…');
-    void desktopTask(text, signal, osWork, replyLanguageInstruction(replyLanguage, speakingVoice)).then(result => {
+    void desktopTask(text, signal, osWork, replyLanguageInstruction(replyLanguage, speakingVoice),
+      selectedProvider === 'acp' && endpoint ? { model: (request: Parameters<typeof complete>[0]) => complete({ ...request, endpoint }) } : undefined).then(result => {
       if (!signal.aborted) osAddAnswer(removeShyIntroduction(result) || 'The model did not return a reply.');
     }).catch(error => {
       if (!signal.aborted) osAddAnswer(error instanceof Error ? error.message : 'The model could not reply.');
@@ -446,8 +532,13 @@ function osBeginTask(text: string, voice = false, previousTask = '') {
 
 function osAnswerConfirm(id: string, approved: boolean): boolean {
   if (!osConfirm || osConfirm.id !== id) return false;
-  const { tab } = osConfirm;
+  const { tab, decide } = osConfirm;
   osConfirm = null;
+  if (decide) {
+    decide(approved);
+    broadcast({ session: 'hands', state: 'working', bubble: approved ? 'Allowed once' : 'Permission denied' });
+    return true;
+  }
   if (tab && localTask) {
     if (approved) {
       broadcast({ session: 'hands', state: 'working', bubble: 'Closing tab…' });
@@ -551,12 +642,12 @@ function onOpenSkyEvent(ev: Record<string, any>) {
         broadcast({ session: 'hands', state: 'working', bubble: '' });
       }
       const answer = String(ev.answer ?? '').trim().replace(/`+/g, '').replace(/\*\*/g, '');
-      if (ev.verifyResult && osStep > 0 && WINDOWS) {
+      if (ev.verifyResult && osStep > 0 && WINDOWS && desktopEndpoint) {
         const task = osTaskTitle;
         localTask = new AbortController();
         const { signal } = localTask;
         osWork('Checking the result…');
-        void verifyDesktopResult(task, signal).catch(() => undefined).then(checked => {
+        void verifyDesktopResult(task, signal, desktopEndpoint).catch(() => undefined).then(checked => {
           if (signal.aborted) return;
           osAddAnswer(checked || unverifiedReply(task));
           osResetUI();
@@ -571,7 +662,7 @@ function onOpenSkyEvent(ev: Record<string, any>) {
   }
 }
 opensky.on(onOpenSkyEvent);
-process.on('exit', () => opensky.dispose());
+process.on('exit', () => { opensky.dispose(); closeAgentChat(); });
 
 /** POST /chat {"text": "..."}: normal-language tasks go to OpenSky's computer-use engine (opensky.ts). */
 function changeRequestedVoice(text: string) {
@@ -629,15 +720,18 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
       if (osConfirm || voice) {
         // OpenSky only reads steering notes at the start of its next step.
         const previous = osTaskTitle;
+        const wasDesktop = desktopRoute;
         opensky.stopTask();
         if (opensky.running || opensky.asking) opensky.dispose();
         osResetUI();
-        osBeginTask(normalizeSpeech(text) || text, voice, previous);
+        osBeginTask(normalizeSpeech(text) || text, voice, previous, wasDesktop);
         return;
       }
       if (localTask) {
+        const wasDesktop = desktopRoute;
+        const previous = wasDesktop ? osTaskTitle : '';
         osResetUI();
-        osBeginTask(normalizeSpeech(text) || text, voice);
+        osBeginTask(normalizeSpeech(text) || text, voice, previous, wasDesktop);
         return;
       }
       osWork('Updating the task…');
@@ -1128,7 +1222,11 @@ server.on('request', (req, res) => {
     req.on('data', (c: Buffer) => { if (body.length < 1024) body += c; });
     req.on('end', () => {
       let p = provider();
-      try { p = setProvider(JSON.parse(body).provider); } catch { /* keep it */ }
+      try {
+        const next = setProvider(JSON.parse(body).provider);
+        if (next !== p && p === 'acp') closeAgentChat();
+        p = next;
+      } catch { /* keep it */ }
       console.log(`[bob] thinking with ${p}`);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ provider: p }));
     });
@@ -1189,6 +1287,7 @@ server.on('error', async (e: NodeJS.ErrnoException) => {
 });
 let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, mood: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null, song: () => null };
 if (process.send) {
+  process.on('disconnect', closeAgentChat);
   process.on('message', message => {
     if (message && typeof message === 'object' && 'kind' in message && message.kind === 'shy-overlay-state'
       && 'source' in message && 'marks' in message) {

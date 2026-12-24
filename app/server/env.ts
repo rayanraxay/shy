@@ -13,6 +13,14 @@ const fromShell = new Set(Object.keys(process.env));
 let fromFile: string[] = [];
 let seen: number | undefined;
 
+export function agentEnvironment() {
+  const result = { ...process.env };
+  for (const key of fromFile) delete result[key];
+  // The server runs under Electron in Node mode; installed agents use their own runtimes.
+  delete result.ELECTRON_RUN_AS_NODE;
+  return result;
+}
+
 /** Re-reads ~/.bob/.env if it changed since the last call. Cheap: one stat when nothing changed. */
 export function loadEnv(file = ENV_FILE) {
   let mtime = 0;

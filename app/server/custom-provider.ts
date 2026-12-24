@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 type Fields = { name: string; url: string; model: string };
-type CustomProvider = Fields & { apiKey: string };
+export type CustomProvider = Fields & { apiKey: string };
 
 const field = (value: unknown, length: number) => typeof value === 'string' ? value.trim().slice(0, length) : '';
 

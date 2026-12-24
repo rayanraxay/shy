@@ -44,7 +44,7 @@ input:not([type=checkbox], [type=range]):focus,select:focus,textarea:focus,:is(#
 }
 :is(#modelPopup,#voicePopup,.search-popup):popover-open {display:flex;flex-direction:column}
 .model-popup-search {padding:8px;border-bottom:1px solid var(--edge)}
-:is(#modelFilter,#voiceFilter,#languageFilter,#speechModelFilter) {appearance:none;width:100%;min-height:36px;padding:6px 10px}
+.model-popup-search input {appearance:none;width:100%;min-height:36px;padding:6px 10px}
 :is(#modelResults,#voiceResults,.search-results) {overflow:auto;min-height:0;overscroll-behavior:contain;padding:4px}
 :is(#modelResults,#voiceResults,#voiceAutomatic,.search-results,.search-pinned) button {display:block;width:100%;min-height:36px;padding:6px 10px;text-align:left;font-weight:400;overflow-wrap:anywhere;background:transparent;border:0}
 :is(#modelResults,#voiceResults,#voiceAutomatic,.search-results,.search-pinned) button:is(:hover,:focus-visible,[aria-current=true]) {background:var(--selected)}

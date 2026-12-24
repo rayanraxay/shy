@@ -97,6 +97,7 @@ async function loadProviderState(keepModels = false) {
   $('apiKey').value = '';
   $('clearKey').checked = false;
   updateKeyState();
+  renderActiveAgent(data.agent, data.provider);
   return data;
 }
 
@@ -219,9 +220,7 @@ for (const button of tabs) {
     next.click();
   });
   button.addEventListener('click', () => {
-    for (const popup of [modelPopup, $('speechModelPopup')]) {
-      if (popup.matches(':popover-open')) popup.hidePopover();
-    }
+    for (const popup of document.querySelectorAll('[popover]:popover-open')) popup.hidePopover();
     for (const b of tabs) {
       b.classList.toggle('active', b === button);
       b.setAttribute('aria-selected', String(b === button));
@@ -234,6 +233,7 @@ for (const button of tabs) {
     else if (micRaf) { stopMicTest(); setStatus('micStatus', ''); }
     if (button.dataset.tab === 'speech') { loadSpeechProvider(); refreshAsr(); }
     else cancelSpeakTest();
+    if (button.dataset.tab === 'models' && !acpDetected) detectAgents();
   });
 }
 
@@ -287,6 +287,7 @@ $('saveProvider').addEventListener('click', async () => {
     const profile = {
       name: $('providerName').value.trim() || 'Provider', providerId: $('provider').value, url, model,
       apiKey: $('apiKey').value, clearKey: $('clearKey').checked,
+      desktopOnly: !$('keepAgentRow').hidden && $('keepAgent').checked,
     };
     const result = await api.saveProvider(profile);
     if (result?.error) return setStatus('saveStatus', result.error, true);
@@ -295,6 +296,96 @@ $('saveProvider').addEventListener('click', async () => {
   } catch (error) { setStatus('saveStatus', String(error), true); }
   finally { button.disabled = false; }
 });
+
+let savedAgent = null;
+let acpDetected = false;
+let acpBusy = false;
+const agentPicker = $('acpAgent');
+const acpModel = $('acpModel');
+
+function renderActiveAgent(profile, provider) {
+  savedAgent = profile;
+  const active = provider === 'acp' && profile;
+  $('acpActive').textContent = active ? `${profile.name} · Active` : '';
+  $('keepAgentRow').hidden = !active;
+  $('keepAgent').checked = true;
+}
+
+function resetAgentModels() {
+  const savedModel = savedAgent?.agentId === agentPicker.value ? savedAgent.model : '';
+  fillOptions(acpModel, savedModel ? [[savedModel, savedModel]] : [], 'Agent default');
+  acpModel.value = savedModel;
+}
+
+function renderAgentModel() {
+  $('acpModelPickerText').textContent = acpModel.selectedOptions[0]?.textContent ?? 'Agent default';
+  $('acpModelAutomatic').firstElementChild.textContent = acpModel.options[0].textContent;
+}
+
+function refreshAgentButtons() {
+  const noAgent = !agentPicker.value;
+  $('acpDetect').disabled = acpBusy;
+  agentPicker.disabled = acpBusy || !Array.from(agentPicker.options).some(option => option.value && !option.disabled);
+  $('acpModelPicker').disabled = acpBusy || noAgent || acpModel.options.length < 2;
+  renderAgentModel();
+  for (const id of ['acpLoad', 'acpTest', 'acpUse']) $(id).disabled = acpBusy || noAgent;
+}
+
+async function agentAction(message, run) {
+  if (acpBusy) return;
+  acpBusy = true;
+  refreshAgentButtons();
+  setStatus('acpStatus', message);
+  try { await run({ agentId: agentPicker.value, model: acpModel.value }); }
+  catch (error) { setStatus('acpStatus', error.message, true); }
+  finally { acpBusy = false; refreshAgentButtons(); }
+}
+
+function detectAgents() {
+  return agentAction('Checking installed agents…', async ({ agentId }) => {
+    const result = await api.acpAgents(true);
+    if (result.error) throw new Error(result.error);
+    const available = result.agents.filter(agent => agent.available);
+    fillOptions(agentPicker, available.map(agent => [agent.version ? `${agent.name} · ${agent.version}` : agent.name, agent.id]),
+      available.length ? 'Choose an agent' : 'No working agents found');
+    for (const agent of result.agents.filter(agent => !agent.available)) {
+      const option = new Option(`${agent.name} · could not start`, agent.id);
+      option.disabled = true;
+      agentPicker.append(option);
+    }
+    agentPicker.value = [agentId, savedAgent?.agentId, available[0]?.id].find(id => available.some(agent => agent.id === id)) ?? '';
+    if (agentId !== agentPicker.value || !acpDetected) resetAgentModels();
+    acpDetected = true;
+    setStatus('acpStatus', available.length ? '' : 'Install an ACP-compatible CLI, then detect agents again.');
+  });
+}
+
+agentPicker.addEventListener('change', () => {
+  resetAgentModels();
+  refreshAgentButtons();
+  setStatus('acpStatus', '');
+});
+acpModel.addEventListener('change', renderAgentModel);
+$('acpDetect').addEventListener('click', detectAgents);
+$('acpLoad').addEventListener('click', () => agentAction('Loading models…', async request => {
+  const result = await api.acpModels(request);
+  if (result.error) throw new Error(result.error);
+  const label = result.current ? `Agent default (${result.current})` : 'Agent default';
+  fillOptions(acpModel, result.models.map(model => [model.name, model.value]), label);
+  acpModel.value = result.models.some(model => model.value === request.model) ? request.model : '';
+  setStatus('acpStatus', result.models.length ? `Found ${result.models.length} models.` : 'This agent uses its default model.');
+}));
+$('acpTest').addEventListener('click', () => agentAction('Testing the agent…', async request => {
+  const result = await api.acpTest(request);
+  if (result.error) throw new Error(result.error);
+  setStatus('acpStatus', `Agent replied in ${(result.ms / 1000).toFixed(1)}s: ${result.reply}`);
+}));
+$('acpUse').addEventListener('click', () => agentAction('Saving…', async request => {
+  const result = await api.acpSave(request);
+  if (result.error) throw new Error(result.error);
+  renderActiveAgent(result.profile, result.active ? 'acp' : '');
+  setStatus('acpStatus', result.active ? `${result.profile.name} is ready for chat.` : 'Saved. Shy’s model service hasn’t picked it up yet.');
+}));
 
 // ---- voice transcription models (Whisper, like Handy) ----
 let asrStateCache = null;
@@ -902,7 +993,7 @@ $('voiceMuted').addEventListener('change', async () => {
 
 // ---- voice input settings: enable/disable the mic + how long Shy waits after you stop speaking ----
 let voiceCfg = { enabled: true, waitMs: 1600, micLabel: '', allowPlaybackCommands: false, replyLanguage:'auto', speakingVoice:'auto', requireWakeWord:false };
-function setupVoicePicker(prefix, selectId, description) {
+function setupSearchPicker(prefix, selectId, description, pinnedValue = 'auto') {
 const voicePicker = $(`${prefix}Picker`);
 const voicePopup = $(`${prefix}Popup`);
 const voiceFilter = $(`${prefix}Filter`);
@@ -916,7 +1007,7 @@ function renderVoiceResults() {
   const matches = [];
   const groups = [...speakingVoice.querySelectorAll('optgroup')];
   for (const group of groups.length ? groups : [speakingVoice]) {
-    const options = [...group.children].filter(option => option.value !== 'auto' && words.every(word =>
+    const options = [...group.children].filter(option => option.value !== pinnedValue && words.every(word =>
       `${group.label ?? ''} ${option.textContent} ${option.value}`.toLowerCase().includes(word)));
     if (!options.length) continue;
     const title = document.createElement('div');
@@ -937,7 +1028,7 @@ function renderVoiceResults() {
     empty.textContent = `No matching ${description}.`;
     matches.push(empty);
   }
-  automaticVoice.setAttribute('aria-current', String(speakingVoice.value === 'auto'));
+  automaticVoice.setAttribute('aria-current', String(speakingVoice.value === pinnedValue));
   voiceResults.replaceChildren(...matches);
   voiceResults.scrollTop = 0;
   positionVoicePopup();
@@ -979,8 +1070,9 @@ voicePopup.addEventListener('keydown', event => {
 addEventListener('resize', positionVoicePopup);
 document.querySelector('main').addEventListener('scroll', positionVoicePopup);
 }
-setupVoicePicker('voice', 'speakingVoice', 'voices');
-setupVoicePicker('language', 'replyLanguage', 'languages');
+setupSearchPicker('voice', 'speakingVoice', 'voices');
+setupSearchPicker('language', 'replyLanguage', 'languages');
+setupSearchPicker('acpModel', 'acpModel', 'agent models', '');
 
 function applyMicSelection() {
   const select = $('micList');

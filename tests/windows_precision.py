@@ -14,7 +14,7 @@ from PyInstaller.archive.readers import CArchiveReader
 archive = CArchiveReader(sys.argv.pop(1))
 bundle = archive.open_embedded_archive("PYZ.pyz")
 sky = sys.modules["opensky"] = ModuleType("opensky")
-for name in ("screen", "elements", "commands", "actions", "tools", "safety", "agent"):
+for name in ("screen", "elements", "commands", "actions", "tools", "safety", "agent", "config"):
     key = "opensky." + name
     module = sys.modules[key] = ModuleType(key)
     setattr(sky, name, module)
@@ -51,6 +51,19 @@ class Precision(unittest.TestCase):
         self.box = sky.tools.ToolBox(self.ex, capture=lambda: self.shot, reader=self.reader,
                                     sleep=sleep, clock=lambda: self.now)
         self.box.last = self.shot
+
+    def test_auto_coordinates_recognize_normalized_vision_models(self):
+        Config = sky.config.Config
+        # Provider bridges are outside this fixture; return the model configured on each instance.
+        self.enterContext(patch.object(Config, "resolve", lambda config: (config.base_url, config.model, "")))
+        for model in ("qwen/qwen3.5-omni-flash:free", "Qwen/Qwen3-Omni-30B", "qwen3-vl:8b-instruct", "models/gemini-3.5-flash-lite"):
+            config = Config(provider="openrouter", base_url="https://example.test/v1", model=model, coordinates="auto")
+            self.assertTrue(config.relative_coordinates(), model)
+        for model in ("gpt-4.1", "deepseek-v4-flash"):
+            config = Config(provider="openrouter", base_url="https://example.test/v1", model=model, coordinates="auto")
+            self.assertFalse(config.relative_coordinates(), model)
+        explicit = Config(provider="openrouter", base_url="https://example.test/v1", model="qwen3.5-omni-flash", coordinates="pixels")
+        self.assertFalse(explicit.relative_coordinates())
 
     def test_click_holds_target_until_release_and_restores(self):
         mouse.click(self.pointer, 40, 60, clicks=2, interval=.06)

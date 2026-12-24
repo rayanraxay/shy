@@ -75,6 +75,16 @@ const tones: Record<string, string[]> = {
   amber: ['amber'], orange: ['orange','amber'], yellow: ['yellow','amber'], white: ['white'], black: ['black'],
 };
 
+function matchesColor(mark: Mark, color: string) {
+  if (tones[color].some(tone => mark.tone === tone || mark.color.toLowerCase() === tone)) return true;
+  if (color !== 'red') return false;
+  const hex = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})(?:[a-f\d]{2})?$/i.exec(mark.color);
+  if (!hex) return false;
+  const [red, green, blue] = hex.slice(1).map(channel => Number.parseInt(channel, 16));
+  const range = red - Math.min(green, blue);
+  return red >= Math.max(green, blue) && range >= 32 && Math.abs(green - blue) <= range / 3;
+}
+
 export function overlayRemoval(request: string): { ids: string[] } | { message: string } | undefined {
   let input = request.trim();
   const roman = /^(?:shy[,\s]+)?(?:sirf )?(?:(neel[aei]|har[aei]|laal|peel[aei]) )?(arrow|teer|circle|label|note|diagram)(?: (?:ko|wala))? hata (?:do|dein)[.!?]*$/i.exec(input);
@@ -110,7 +120,7 @@ export function overlayRemoval(request: string): { ids: string[] } | { message: 
   const index = /\b(?:number|#)\s*(\d+)\b/i.exec(description)?.[1];
   const last = /\b(?:last|latest|most recent|just (?:drew|wrote|added))\b/i.test(description);
   if (shape && aliases[shape]) filtered = filtered.filter(mark => aliases[shape].includes(mark.shape));
-  if (color) filtered = filtered.filter(mark => tones[color].some(tone => mark.tone === tone || mark.color.toLowerCase() === tone));
+  if (color) filtered = filtered.filter(mark => matchesColor(mark, color));
   if (side) filtered = filtered.filter(({position:p}) => side === 'left' ? p.x + p.w/2 < .5
     : side === 'right' ? p.x + p.w/2 >= .5 : side === 'top' ? p.y + p.h/2 < .5 : p.y + p.h/2 >= .5);
   if (explicit && !direct.length) filtered = filtered.filter(mark => normalize(mark.text).includes(normalize(explicit)));

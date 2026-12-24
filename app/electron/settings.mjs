@@ -7,6 +7,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { readCustomProvider, saveCustomProvider } from '../server/custom-provider.ts';
+import { acpListModels, acpTestPrompt, discoverAcpAgents, readAcpProfile, saveAcpProfile } from '../server/acp-agent.ts';
 import { readVoiceSettings, REPLY_LANGUAGES, saveVoiceSettings, SPEAKING_VOICES, speechPlan, voiceCatalog } from '../server/voice-settings.ts';
 import { EMPTY_PROMPTS, DEFAULT_CLEANUP_PROMPT, DEFAULT_CONTEXT_PROMPT, GROQ_SPEECH_MODELS, GROQ_CLEANUP_MODEL, GROQ_CLEANUP_MODELS, GROQ_VISION_MODEL, OPENAI_TRANSCRIPTION_MODEL, OPENAI_TRANSCRIPTION_URL, listGroqModels, listTranscriptionModels, voiceEndpoint } from '../server/groq-speech.ts';
 
@@ -490,6 +491,8 @@ export function providerSettings(home, activate, hooks = {}) {
     try { opensky = JSON.parse(fs.readFileSync(OPENSKY_CONFIG, 'utf8')); } catch { /* first run */ }
     return {
       profile: profile ? { name: profile.name, url: profile.url, model: profile.model, hasKey: Boolean(profile.apiKey) } : null,
+      agent: readAcpProfile(home) ?? null,
+      provider: prefs.provider,
       voice: { speak: prefs.speak === true, muted: prefs.muted === true },
       islandBackground: ISLAND_BACKGROUNDS.includes(prefs.islandBackground) ? prefs.islandBackground : 'solid',
       motion: motionSettings(prefs.motion),
@@ -539,7 +542,7 @@ export function providerSettings(home, activate, hooks = {}) {
       return { error: error.code ? 'Could not save to your Shy settings folder.' : error.message };
     }
     let activated = false;
-    try { activated = await activate() !== false; } catch { /* profile is already saved */ }
+    try { activated = profile?.desktopOnly === true || await activate('custom') !== false; } catch { /* profile is already saved */ }
     const stored = savedProfile();
     if (!activated) return { notice: 'Provider saved. Shy’s model service hasn’t picked it up yet.' };
     if (profile?.providerId === 'ollama' && stored) {
@@ -558,6 +561,32 @@ export function providerSettings(home, activate, hooks = {}) {
       }
     }
     return {};
+  });
+
+  ipcMain.handle('settings:acp-agents', async (event, probe) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    const agents = await discoverAcpAgents(probe === true);
+    return { agents: agents.filter(agent => agent.installed).map(({ id, name, available, version }) => ({ id, name, available, version })) };
+  });
+  ipcMain.handle('settings:acp-models', async (event, request) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    try { return await acpListModels(home, request); }
+    catch (error) { return { error: error.message }; }
+  });
+  ipcMain.handle('settings:acp-test', async (event, request) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    try { return await acpTestPrompt(home, request); }
+    catch (error) { return { error: error.message }; }
+  });
+  ipcMain.handle('settings:acp-save', async (event, request) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    try {
+      const profile = saveAcpProfile(home, request);
+      const active = await activate('acp') !== false;
+      return { profile, active };
+    } catch (error) {
+      return { error: error.code ? 'Could not save the agent selection.' : error.message };
+    }
   });
 
   ipcMain.handle('settings:models', async (event, request) => {

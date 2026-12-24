@@ -7,7 +7,15 @@ from pathlib import Path
 import re
 import time
 
-from opensky import actions, agent, commands, safety, tools
+from opensky import actions, agent, commands, config as opensky_config, safety, tools
+
+
+# These models can emit 0–1000 coordinates even when asked for pixels.
+# Advertise the relative tools in auto mode so the schema and output agree.
+opensky_config.RELATIVE_MODELS = re.compile(
+    r"(?:%s)|qwen[-_.]?(?:\d+(?:\.\d+)?[-_.]?)?omni|\bgemini-3(?:[.-]|$)" % opensky_config.RELATIVE_MODELS.pattern,
+    re.IGNORECASE,
+)
 
 
 # The island owns microphone capture, transcription and speech. Skip loading
@@ -55,6 +63,7 @@ risky_request = re.compile(
 )
 coordinate = {"type": "number", "description": "Coordinate in screenshot pixels."}
 point = {"x": coordinate, "y": coordinate}
+min_hold_seconds, max_hold_seconds = 0.15, 3
 square = {"type": "string", "pattern": "^[a-h][1-8]$"}
 control_id = {"type": "integer", "minimum": 1, "description": "Control number in the newest list."}
 new_tools = [
@@ -66,7 +75,7 @@ new_tools = [
                "color": {"type": "string"}}, ["element", "shape"]),
     tools._fn("hover", "Move the real pointer to the target briefly to reveal a hover state.", point, ["x", "y"]),
     tools._fn("click_hold", "Hold the left button briefly, then always release it. Use drag for a hold-and-move.",
-              {**point, "seconds": {"type": "number", "minimum": 0.15, "maximum": 1}}, ["x", "y", "seconds"]),
+              {**point, "seconds": {"type": "number", "minimum": min_hold_seconds, "maximum": max_hold_seconds}}, ["x", "y", "seconds"]),
     tools._fn("chess_move", "Move a chess piece between square centers. Give the exact playable board edges, board orientation, and verified legal squares. Use clicks first, or drag only if the board requires it.",
               {**dict.fromkeys(("left", "top", "right", "bottom"), coordinate),
                "bottom_side": {"type": "string", "enum": ["white", "black"]},
@@ -581,8 +590,8 @@ def call(toolbox, name, args):
                 real.moveTo(*previous)
         return tools.ToolResult("Hovered over the requested point.", screenshot=screenshot)
     seconds = float(args["seconds"])
-    if not 0.15 <= seconds <= 1:
-        return failed("The hold time must be between 0.15 and 1 second.")
+    if not min_hold_seconds <= seconds <= max_hold_seconds:
+        return failed(f"The hold time must be between {min_hold_seconds} and {max_hold_seconds} seconds.")
     previous = actions._bob_get_pos()
     gui.moveTo(x, y)
     check_pointer_owner(previous)

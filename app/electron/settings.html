@@ -126,6 +126,33 @@
       </section>
       <section id="tab-models" class="tab">
         <h1>Models</h1>
+        <section class="speech-provider" aria-labelledby="acpTitle">
+          <div class="speech-heading"><h2 id="acpTitle">Installed agents (ACP)</h2><span id="acpActive" class="pill"></span></div>
+          <p class="hint">Chat with OpenCode, Command Code, or another installed agent using its own sign-in. Desktop control uses the vision API provider below.</p>
+          <div class="pair">
+            <label>Agent<select id="acpAgent" disabled><option value="">Detecting agents…</option></select></label>
+            <div class="model-field">
+              <span id="acpModelLabel">Agent model</span>
+              <button id="acpModelPicker" class="search-picker" type="button" popovertarget="acpModelPopup" aria-haspopup="dialog" aria-labelledby="acpModelLabel acpModelPickerText" disabled>
+                <span id="acpModelPickerText">Agent default</span>
+              </button>
+              <div id="acpModelPopup" class="search-popup" popover role="dialog" aria-labelledby="acpModelLabel">
+                <div class="model-popup-search"><input id="acpModelFilter" type="search" aria-label="Search agent models" placeholder="Search agent models…" autocomplete="off" autofocus></div>
+                <div id="acpModelAutomatic" class="search-pinned"><button type="button" data-value="">Agent default</button></div>
+                <div id="acpModelResults" class="search-results" aria-label="Matching agent models"></div>
+              </div>
+              <select id="acpModel" hidden><option value="">Agent default</option></select>
+            </div>
+          </div>
+          <div class="row">
+            <button id="acpDetect" type="button">Detect agents</button>
+            <button id="acpLoad" type="button" disabled>Load models</button>
+            <button id="acpTest" type="button" disabled>Test agent</button>
+            <button id="acpUse" class="primary" type="button" disabled>Use this agent</button>
+          </div>
+          <p id="acpStatus" class="status"></p>
+        </section>
+        <h2>API provider</h2>
         <div class="pair">
           <label>Provider<select id="provider"></select></label>
           <label>Display name<input id="providerName" maxlength="80" autocomplete="off"></label>
@@ -147,6 +174,7 @@
           <label>Model ID<input id="model" maxlength="256" autocomplete="off" placeholder="Enter model ID"></label>
         </div>
         <div class="row"><button id="fetchModels">Fetch models</button><button id="testModel">Test model</button><span id="providerStatus" class="status"></span></div>
+        <label id="keepAgentRow" class="check" hidden>Keep the installed agent for chat<input id="keepAgent" type="checkbox" checked></label>
         <div class="row save"><button id="saveProvider" class="primary">Save provider</button><span id="saveStatus" class="status"></span></div>
       </section>
       <section id="tab-voice" class="tab">

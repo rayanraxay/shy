@@ -19,7 +19,8 @@ const mins = (ms) => Math.max(1, Math.round(ms / 60_000));
 export function menuItems(s, a, now = Date.now()) {
   const windows = s.windows;
   const builtIn = windows || s.linux ? BRAINS.map(([id, label, info]) => [id, id === 'local' ? 'This PC (private)' : label, info]) : BRAINS;
-  const brains = [...builtIn, ['custom', s.customProvider ?? 'Custom endpoint', 'OpenAI-compatible provider']];
+  const brains = [...builtIn, ['custom', s.customProvider ?? 'Custom endpoint', 'OpenAI-compatible provider'],
+    ['acp', s.acpAgent ?? 'Installed agent…', 'Agent Client Protocol']];
   const p = s.prefs, perms = s.perms;
   const known = Object.values(perms).filter((v) => v !== undefined);
   const granted = known.filter(Boolean).length;
@@ -73,7 +74,7 @@ export function menuItems(s, a, now = Date.now()) {
       ...brains.map(([id, label, sublabel]) => ({ label, sublabel, type: 'radio', checked: p.provider === id, click: () => a.brain(id) })),
       { type: 'separator' },
       { label: 'Add an API key…', click: a.keys },
-      { label: 'Custom provider settings…', click: a.settings },
+      { label: 'Model settings…', click: a.settings },
     ] },
     tick('Read replies out loud', 'speak', 'His voice starts a moment after the text'),
     ...(windows ? [

@@ -31,7 +31,7 @@ Screenshots show Shy’s Windows interface with demo settings.
 
 | Platform | Installer | What’s available |
 | --- | --- | --- |
-| Windows x64 | [Shy Setup (.exe)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-Setup-0.0.7-x64.exe) | Desktop control with OpenSky. Unsigned installer. |
+| Windows x64 | [Shy Setup (.exe)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-Setup-0.0.7-x64.exe) | Desktop control, chat and voice. Unsigned installer. |
 | Mac with Apple Silicon | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-arm64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
 | Intel Mac | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-x64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
 | Debian / Ubuntu x64 | [Debian package (.deb)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/shy_0.0.7_amd64.deb) | Use X11 for mouse, keyboard and visual tasks. |

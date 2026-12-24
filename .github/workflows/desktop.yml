@@ -21,10 +21,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm ci --prefix app --ignore-scripts --omit=dev --no-audit --no-fund
@@ -47,9 +47,9 @@ jobs:
           ditto "$mount/Shy.app" "$RUNNER_TEMP/Shy.app"
           hdiutil detach "$mount"
           codesign --verify --deep --strict "$RUNNER_TEMP/Shy.app"
-          python3 build/smoke.py "$RUNNER_TEMP/Shy.app/Contents/MacOS/Electron"
+          python3 build/smoke.py "$RUNNER_TEMP/Shy.app/Contents/MacOS/Shy"
           node build/input-check.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Shy-${{ matrix.target }}
           path: |

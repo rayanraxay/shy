@@ -52,7 +52,7 @@ def payload():
 
 def metadata(data):
     settings = plistlib.loads(data)
-    settings.update(CFBundleName='Shy', CFBundleDisplayName='Shy', CFBundleIdentifier='rayanraxay.Shy',
+    settings.update(CFBundleName='Shy', CFBundleDisplayName='Shy', CFBundleExecutable='Shy', CFBundleIdentifier='rayanraxay.Shy',
                     CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION,
                     NSMicrophoneUsageDescription='Shy listens when you turn on voice input.',
                     NSCameraUsageDescription='Shy uses the camera for the optional meeting check.')
@@ -68,6 +68,19 @@ def mac(arch, temp):
     (temp / 'Electron.app').rename(app)
     info = app / 'Contents/Info.plist'
     info.write_bytes(metadata(info.read_bytes()))
+    # Electron uses the executable's basename to distinguish a packaged app from development.
+    (app / 'Contents/MacOS/Electron').rename(app / 'Contents/MacOS/Shy')
+    for helper in list((app / 'Contents/Frameworks').glob('Electron Helper*.app')):
+        old = helper.stem
+        name = old.replace('Electron', 'Shy', 1)
+        binary = helper / 'Contents/MacOS' / old
+        binary.rename(binary.with_name(name))
+        plist = helper / 'Contents/Info.plist'
+        props = plistlib.loads(plist.read_bytes())
+        props.update(CFBundleName=name, CFBundleExecutable=name, CFBundleDisplayName=name,
+                     CFBundleIdentifier='rayanraxay.Shy.helper' + name.split('Helper')[1].strip(' ()'))
+        plist.write_bytes(plistlib.dumps(props))
+        helper.rename(helper.with_name(name + '.app'))
     resources = app / 'Contents/Resources'
     (resources / 'default_app.asar').unlink(missing_ok=True)
     for name in ('LICENSE','LICENSES.chromium.html'):
@@ -102,6 +115,15 @@ def deb(temp):
     dest = OUT / f'shy_{VERSION}_amd64.deb'
     data = temp / 'data.tar.gz'
     with zipfile.ZipFile(runtime('linux-x64')) as z, tarfile.open(data,'w:gz',compresslevel=5) as tar:
+        files = list(payload())
+        directories = {'usr/bin','usr/share/applications','usr/share/pixmaps'}
+        directories.update('opt/shy/' + entry.filename.rpartition('/')[0] for entry in z.infolist())
+        directories.update('opt/shy/resources/app/' + file.parent.relative_to(APP).as_posix() for file in files)
+        parents = {parent.as_posix() for name in directories for parent in [Path(name),*Path(name).parents]}
+        for parent in sorted(parents - {'.'}):
+            info = tarfile.TarInfo('./' + parent + '/')
+            info.type, info.mode = tarfile.DIRTYPE, 0o755
+            tar.addfile(info)
         for entry in z.infolist():
             if entry.is_dir() or entry.filename == 'resources/default_app.asar':
                 continue
@@ -115,7 +137,7 @@ def deb(temp):
             info.size = entry.file_size
             with z.open(entry) as src:
                 tar.addfile(info, src)
-        for file in payload():
+        for file in files:
             add(tar,'opt/shy/resources/app/' + file.relative_to(APP).as_posix(), file.read_bytes())
         add(tar,'usr/bin/shy',b'#!/bin/sh\nexec /opt/shy/shy "$@"\n',0o755)
         add(tar,'usr/share/applications/shy.desktop',

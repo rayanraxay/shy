@@ -10,7 +10,7 @@
 <p align="center">An open-source Skydive alternative for voice-controlled desktop tasks on Windows, macOS and Linux.</p>
 <p align="center"><a href="https://rayanraxay.github.io/shy/">Website</a> · <a href="https://github.com/rayanraxay/shy/releases/latest">Download Shy</a> · <a href="https://github.com/rayanraxay/shy/issues">Report a problem</a></p>
 
-https://github.com/user-attachments/assets/25ff8939-4ea8-4be1-bd54-3a2a798b283c
+https://github.com/user-attachments/assets/acb2d156-72a7-4195-8b23-a56a37343de5
 
 ## A small island for hands-free work
 

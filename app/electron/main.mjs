@@ -101,7 +101,7 @@ const load = () => {
 };
 // The ticks the server needs (Show under the notch, Nudges and alerts, Keep Mac awake): all on by default.
 const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake'];
-const prefs = { muted: true, speak: false, sessions: true, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
+const prefs = { muted: true, speak: false, sessions: false, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
 function save() {
   fs.mkdirSync(BOB_HOME, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify(prefs));
@@ -558,7 +558,7 @@ function applyPrefs() {
 }
 /** The server's half of the ticks (it may still be starting, so retry a few times). */
 function sendSettings(tries = 20) {
-  post('settings', Object.fromEntries(SERVER_PREFS.map((k) => [k, prefs[k]])))
+  post('settings', { ...Object.fromEntries(SERVER_PREFS.map((k) => [k, prefs[k]])), sessions: prefs.sessions })
     .catch(() => { if (tries > 0) setTimeout(() => sendSettings(tries - 1), 1000); });
 }
 
@@ -575,7 +575,7 @@ function sendProvider(tries = 20) {
       return false;
     });
 }
-function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); if (SERVER_PREFS.includes(key)) sendSettings(); }
+function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); if (key === 'sessions' || SERVER_PREFS.includes(key)) sendSettings(); }
 function chooseProvider(id) {
   if (id === 'custom' && !readCustomProvider(BOB_HOME)) return openSettings();
   if (id === 'acp' && !readAcpProfile(BOB_HOME)) return openSettings();
@@ -796,7 +796,7 @@ if (primary && app.isPackaged) {
   try {
     server = spawn(process.execPath, [path.join(app.getAppPath(), 'server/index.ts')], {
       cwd: app.getAppPath(), stdio: ['ignore', log, log, 'ipc'], windowsHide: true,
-      env: { ...nodeEnv, BOB_WEB_ROOT: path.join(app.getAppPath(), 'island') },
+      env: { ...nodeEnv, BOB_WEB_ROOT: path.join(app.getAppPath(), 'island'), BOB_SHOW_SESSIONS: prefs.sessions ? '1' : '0' },
     });
     const child = server;
     if (!WINDOWS) connectDesktop(child, () => win, displayThumbnail);

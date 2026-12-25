@@ -24,11 +24,27 @@ test('packaged /chat routes to the desktop child channel, including stop during 
   while (!msg.port) msg=await receive();
   const base=`http://127.0.0.1:${msg.port}`;
   const post=async (route,text)=>fetch(base+route,{method:'POST',body:JSON.stringify({text}),signal});
+  const stream = await fetch(base + '/stream', { signal });
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  t.after(() => { void reader.cancel().catch(() => {}); });
+  const session = 'background-coding-session';
+  await fetch(base + '/event', { method: 'POST', signal, body: JSON.stringify({
+    hook_event_name: 'UserPromptSubmit', session_id: session, prompt: 'Background work',
+  }) });
   const first=receive();
   assert.equal((await post('/chat','Open my Downloads folder')).status,202);
   const open=await first;
   assert.deepEqual(open.request,{op:'folder',name:'downloads'});
   child.send({kind:'desktop-result',id:open.id,result:'Opened downloads.'});
+  let events = '';
+  while (!events.includes('"done":true')) {
+    const { value, done } = await reader.read();
+    assert.equal(done, false);
+    events += value;
+  }
+  assert.ok(!events.includes(session));
+  assert.match(events, /"session":"hands","work":\{/);
+  assert.match(events, /Opened downloads\./);
   const second=receive();
   await post('/chat','Create a folder called Notes in Documents');
   const approval=await second;

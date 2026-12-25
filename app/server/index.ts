@@ -57,11 +57,14 @@ const activity = new Map<string, Activity>();
 // Tray › Keep Mac awake while AI works: on by default, held while any coding session is working.
 const work = new Work();
 let awakeOn = true;
+let showSessions = process.env.BOB_SHOW_SESSIONS === '1' || (!process.env.BOB_WEB_ROOT && process.env.BOB_SHOW_SESSIONS !== '0');
 setInterval(() => stayAwake(awakeOn && work.busy()), 30_000).unref();
 
 export function broadcast(ev: BuddyEvent) {
-  const data = `data: ${JSON.stringify(ev)}\n\n`;
-  for (const res of clients) res.write(data);
+  if (showSessions || !ev.session || ['ambient', 'bob', 'hands'].includes(ev.session)) {
+    const data = `data: ${JSON.stringify(ev)}\n\n`;
+    for (const res of clients) res.write(data);
+  }
   if (ev.session && ev.state && !['ambient', 'bob', 'hands'].includes(ev.session)) { work.note(ev.session, ev.state === 'failed' && !ev.ended ? 'working' : ev.state); stayAwake(awakeOn && work.busy()); }
   if (!ev.state || !ev.session || ev.session === 'ambient' || ev.session === 'bob' || ev.session === 'hands') return;
   const prev = activity.get(ev.session);
@@ -1081,6 +1084,7 @@ const handleNow = (res: http.ServerResponse) => {
 async function handleSettings(req: http.IncomingMessage, res: http.ServerResponse) {
   const p = await readJson(req);
   if (typeof p.awake === 'boolean') { awakeOn = p.awake; stayAwake(awakeOn && work.busy()); }
+  if (typeof p.sessions === 'boolean') showSessions = p.sessions;
   ambient.configure(p);
   sendJson(res, {});
 }

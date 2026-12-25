@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { fallbackProvider, provider, setFallback, setProvider } from './llm.ts';
 import { desktopAgent } from './acp-desktop.ts';
+import { memoryContext, memoryReply } from './memory.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -80,6 +81,7 @@ export function broadcast(ev: BuddyEvent) {
 // A risky action OpenSky wants to run shows Bob's native Allow / Cancel card (the same card his hands use).
 let osTaskActive = false;
 let osText = '';
+let lastReplyForMemory = '';
 let osConfirm: { id: string; tab?: { request: TabRequest; token: string }; decide?: (approved: boolean) => void } | null = null;
 let localTask: AbortController | undefined;
 let engineStart: AbortController | undefined;
@@ -237,7 +239,8 @@ function osAddAnswer(answer: string) {
 }
 
 /** Finish the current OpenSky task in the UI right away (reply already added). */
-function osResetUI() {
+function osResetUI(rememberReply = true) {
+  if (rememberReply && osText.trim()) lastReplyForMemory = osText.trim();
   engineStart?.abort();
   engineStart = undefined;
   localTask?.abort();
@@ -375,7 +378,7 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
     osWork(`Waiting for ${agent.name}…`);
     const correction = previousTask ? `\nPrevious request, for context only: ${JSON.stringify(previousTask)}. Follow the correction below.` : '';
     const result = await agentChat.prompt(
-      `The user is talking to you through Shy. Reply directly and concisely. ${replyLanguageInstruction(replyLanguage, speakingVoice)}${correction}\n\n${text}`, {
+      `The user is talking to you through Shy. Reply directly and concisely. ${replyLanguageInstruction(replyLanguage, speakingVoice)}${memoryContext()}${correction}\n\nCurrent request: ${text}`, {
         signal, timeoutMs: 180_000,
         onUpdate: update => {
           if (!signal.aborted && update.kind === 'tool' && update.status === 'in_progress') osWork(`${agent.name} is using a tool…`);
@@ -398,7 +401,7 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
   } catch (error) {
     if (!signal.aborted) {
       const endpoint = !usedTool && fallbackProvider() === 'custom' ? readCustomProvider(HOME) : undefined;
-      const reply = endpoint && await complete({ endpoint, signal, system: 'Answer the user directly and concisely.',
+      const reply = endpoint && await complete({ endpoint, signal, system: `Answer the user directly and concisely.${memoryContext()}`,
         messages: [{ role: 'user', content: text }] }).catch(() => undefined);
       if (!signal.aborted) osAddAnswer(reply?.text || (error instanceof AcpError ? error.message
         : 'The installed agent couldn’t finish that request; check its connection in Settings → Models.'));
@@ -417,6 +420,12 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   osTaskTitle = text.replace(/\s+/g, ' ').slice(0, 1000);
   osDrawing = randomUUID();
   broadcast({ session: 'bob', state: 'working', reply: { text: '' } });
+  const memory = memoryReply(text, lastReplyForMemory);
+  if (memory) {
+    osAddAnswer(memory);
+    osResetUI(false);
+    return;
+  }
   const voiceChange = changeRequestedVoice(text);
   if (voiceChange) {
     osAddAnswer(voiceChange);
@@ -545,7 +554,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
       const useApi = () => complete({ ...request, endpoint });
       return primaryAgent ? useAgent().catch(() => useApi()) : useApi().catch(() => useAgent());
     } : undefined;
-    void desktopTask(text, signal, osWork, replyLanguageInstruction(replyLanguage, speakingVoice),
+    void desktopTask(text, signal, osWork, replyLanguageInstruction(replyLanguage, speakingVoice) + memoryContext(),
       model ? { model, configured: true } : undefined).then(result => {
       if (!signal.aborted) osAddAnswer(removeShyIntroduction(result) || 'The model did not return a reply.');
     }).catch(error => {

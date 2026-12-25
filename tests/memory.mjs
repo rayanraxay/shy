@@ -9,7 +9,7 @@ test('Shy saves, recalls, and forgets explicit memories in its data folder', asy
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'shy-memory-'));
   t.after(() => fs.rm(home, { recursive: true, force: true }));
   const say = (text, previous) => memoryReply(text, previous, home);
-  assert.equal(say('Show my memories'), 'I don’t have any saved memories yet.');
+  assert.match(say('Show my memories'), /Default preference:.*English/);
   assert.equal(say('Remember that I prefer short replies.'), 'Saved to my memory.');
   assert.equal(say('Save this in your memory', 'To open Settings, use the tray menu.'), 'Saved to my memory.');
   assert.match(say('Where is your memory saved?'), /memory\.json/);
@@ -23,5 +23,6 @@ test('Shy saves, recalls, and forgets explicit memories in its data folder', asy
   assert.match(say('Remember my password is example'), /didn’t save/);
   assert.equal(say('Hello'), undefined);
   assert.equal(say('Clear memory'), 'Cleared all saved memories.');
-  assert.equal(memoryContext(home), '');
+  assert.doesNotMatch(memoryContext(home), /To open Settings/);
+  assert.match(memoryContext(home), /use English for search queries and text you compose for app fields/);
 });

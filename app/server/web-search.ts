@@ -3,13 +3,24 @@ import { complete, provider } from './llm.ts';
 // Normalize request words only. Keep names, quotes and search terms as dictated.
 export function searchQuery(input: string) {
   const text = input.replace(/^(?:(?:hey|okay|ok|shy|please|um|uh|can you|could you|would you|i want you to)[,\s]+)+/i, '').trim();
-  const explicit = /^(?:(?:web|internet)\s*)?(?:search|serch|searhc|serach|surch|seach|look\s*up|google|find online|browse the web)(?:\s+(?:on |using )?(?:the )?(?:web|internet|net|online|google|bing))?(?:\s+for)?[\s:]+(.+)$/i.exec(text);
+  const explicit = /^(?:(?:web|internet)\s*)?(?:search|serch|searhc|serach|surch|seach|look\s*up|google|find online|browse the web)(?:\s+(?:on |using )?(?:the )?(?:web|internet|net|online|google|bing))?(?:\s+(?:in|using) (?:urdu|hindi|roman urdu|english))?(?:\s+for)?[\s:]+(.+)$/i.exec(text);
   const current = /^(?:what(?:'s| is| are)|when|how|who|which|where|tell me|show me|find|give me|is |are |latest |today|current |weather |news |headlines )/i.test(text)
     && /\b(latest|today|tonight|current(?:ly)?|news|headlines|weather|forecast|live score|right now|this week|stock price|yesterday|tomorrow|recent)\b/i.test(text);
   const trailing = /^(.+?)\s+(?:online|on (?:the )?(?:web|internet|google|bing))[.?]*$/i.exec(text);
-  const query = (explicit?.[1] || trailing?.[1] || (current ? text : '')).trim();
+  const southAsian = /^(?:مجھے\s+)?(?:(.+?)\s+(?:کے بارے میں\s+)?(?:تلاش|سرچ|گوگل) (?:کرو|کریں|کر دو|کر دیں)|(?:(.+?)\s+)?(?:کے بارے میں\s+)?(?:تلاش|سرچ|گوگل) (?:کرو|کریں|کر دو|کر دیں)\s+(.+))[\s۔؟!?]*$/u.exec(text)
+    ?? /^(?:मुझे\s+)?(.+?)\s+(?:के बारे में\s+)?(?:(?:सर्च|खोज|गूगल) (?:करो|करें|कर दो|कीजिए)|खोजो|ढूँढो|ढूंढो)[\s।!?]*$/u.exec(text)
+    ?? /^(?:mujhe\s+)?(.+?)\s+(?:ke (?:baare|bare) (?:mein|me)\s+)?(?:search|google|talash|khoj) (?:karo|kar do|kijiye|kar dein)[.!?]*$/i.exec(text);
+  const query = (explicit?.[1] || trailing?.[1] || southAsian?.[1] || southAsian?.[3] || (current ? text : '')).trim();
   if (!query || query.length > 420 || /\b(?:my (?:screen|tabs?|files?|inbox|emails?|documents?|passwords?|browser|history|downloads?)|api[ -]?key|password|one[- ]time code|clipboard|on (?:my|this) (?:pc|computer)|localhost|access token|private key)\b|[a-z]:\\|[\w.-]+@[\w.-]+\.\w+|[a-z0-9_-]{40,}/i.test(query)) return null;
   return query;
+}
+
+export function needsEnglishSearch(query: string, request: string) {
+  if (/^\s*["“‘'].*["”’']\s*$/u.test(query) ||
+      /\b(?:in|using) (?:urdu|hindi|roman urdu)\b|(?:اردو|ہندی) میں|(?:हिंदी|उर्दू) में/iu.test(request)) return false;
+  return /\p{Script=Arabic}|\p{Script=Devanagari}/u.test(query) ||
+    /\b(?:kaise|kahan|mujhe|aaj|mausam)\b/i.test(query) ||
+    new Set(query.toLowerCase().match(/\b(?:ka|ki|ke|kya|mein|baare|hai|aur)\b/g)).size >= 2;
 }
 
 function decode(value: string) {

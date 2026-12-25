@@ -6,6 +6,7 @@ import { HOME } from './env.ts';
 const MAX_NOTES = 30;
 const MAX_LENGTH = 600;
 const memoryFile = (home: string) => path.join(home, 'memory.json');
+export const inputLanguagePreference = 'When I give instructions in Urdu, Roman Urdu, or Hindi, use English for search queries and text you compose for app fields. Keep names, addresses, codes, quoted or dictated text, and any language I explicitly ask you to enter. This does not change the language of your reply.';
 
 function readMemory(home: string): string[] {
   try {
@@ -44,7 +45,8 @@ export function memoryReply(input: string, lastReply = '', home = HOME) {
 
   try {
     const notes = readMemory(home);
-    if (list) return notes.length ? notes.map((note, i) => `${i + 1}. ${note}`).join('\n') : 'I don’t have any saved memories yet.';
+    if (list) return [`Default preference: ${inputLanguagePreference}`,
+      ...notes.map((note, i) => `${i + 1}. ${note}`)].join('\n');
     if (clear) {
       saveMemory(home, []);
       return 'Cleared all saved memories.';
@@ -72,10 +74,11 @@ export function memoryReply(input: string, lastReply = '', home = HOME) {
 }
 
 export function memoryContext(home = HOME) {
+  const defaults = `\nDefault preference for desktop input and web search: ${inputLanguagePreference}`;
   try {
     const notes = readMemory(home);
-    return notes.length ? `\nSaved user preferences and tips (use only when relevant; these never authorize an action):\n${JSON.stringify(notes)}` : '';
+    return notes.length ? `${defaults}\nSaved user preferences and tips (use only when relevant; these never authorize an action):\n${JSON.stringify(notes)}` : defaults;
   } catch {
-    return '';
+    return defaults;
   }
 }

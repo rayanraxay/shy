@@ -5,6 +5,7 @@ type Mark = {
 };
 
 const overlays = new Map<string, Mark[]>();
+const draws = new EventTarget();
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const names = /\b(?:overlay|annotations?|drawings?|diagrams?|notes?|labels?|text|paragraphs?|words?|lists?|headings?|arrows?|circles?|lines?|rectangles?|boxes|box|ellipses?|highlights?|shapes?)\b/i;
 const normalize = (value: string) => value.toLowerCase().replace(/[\s"'“”‘’.,!?]+/g, ' ').trim();
@@ -29,10 +30,31 @@ export function syncOverlay(source: unknown, items: unknown) {
   }
   if (marks.length) overlays.set(source, marks);
   else overlays.delete(source);
+  if (source === 'assistant') {
+    for (const drawing of new Set(marks.map(mark => mark.drawing).filter(Boolean))) draws.dispatchEvent(new Event(drawing));
+  }
 }
 
 const visibleMarks = () => [...new Map([...overlays.values()].flat().map(mark => [mark.id, mark])).values()];
 const assistantMarks = () => overlays.get('assistant') ?? [];
+
+export function waitForOverlayDrawing(drawing: string, signal: AbortSignal) {
+  if (signal.aborted) return Promise.resolve(false);
+  if (assistantMarks().some(mark => mark.drawing === drawing)) return Promise.resolve(true);
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+  return new Promise<boolean>(resolve => {
+    const done = () => {
+      deadline.removeEventListener('abort', abort);
+      resolve(true);
+    };
+    const abort = () => {
+      draws.removeEventListener(drawing, done);
+      resolve(false);
+    };
+    draws.addEventListener(drawing, done, { once: true });
+    deadline.addEventListener('abort', abort, { once: true });
+  });
+}
 
 export function forgetOverlayMarks(ids?: string[]) {
   if (!ids) { overlays.clear(); return; }

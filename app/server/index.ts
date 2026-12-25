@@ -24,7 +24,7 @@ import { approvalMode, browserTab, identity, identityQuestion, normalizeSpeech, 
 import { randomUUID } from 'node:crypto';
 import { searchQuery, searchWeb } from './web-search.ts';
 import { drawingRequest, composeDrawing } from './drawing.ts';
-import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, withOverlayContext } from './overlay-memory.ts';
+import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, waitForOverlayDrawing, withOverlayContext } from './overlay-memory.ts';
 import { agentEnvironment, HOME } from './env.ts';
 import { acpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
 import { readCustomProvider, type CustomProvider } from './custom-provider.ts';
@@ -88,6 +88,7 @@ let osStep = 0;
 let osTaskTitle = '';
 let osDrawing = '';
 let osHasGuides = false;
+let osHasDrawing = false;
 let desktopRoute = false;
 let desktopEndpoint: CustomProvider | undefined;
 
@@ -250,6 +251,7 @@ function osResetUI() {
   broadcast({ session: 'hands', work: null });
   if (osHasGuides) broadcastCursor({ op: 'clearGuides', drawing: osDrawing });
   osHasGuides = false;
+  osHasDrawing = false;
   broadcastCursor({ op: 'hidePointer' });
   broadcast({ session: 'bob', reply: { done: true } });
   if (osHadCard) {
@@ -480,12 +482,14 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     const {signal} = localTask;
     osWork('Drawing…');
     const work = drawing.marks ? Promise.resolve(drawing.marks) : composeDrawing(withOverlayContext(drawing.prompt!), signal);
-    work.then(marks => {
+    work.then(async marks => {
       if (signal.aborted) return;
       if (!cursorClients.size) osAddAnswer('The drawing overlay is disconnected.');
       else {
         broadcastCursor({op:'scene', marks, placement:drawing.placement, drawing:osDrawing});
-        osAddAnswer('Drawn on screen. Say “clear overlay” to remove it.');
+        const visible = await waitForOverlayDrawing(osDrawing, signal);
+        if (!signal.aborted) osAddAnswer(visible ? 'Drawn on screen. Say “remove what you just drew” to undo it.'
+          : 'The overlay didn’t show the drawing.');
       }
     }).catch(() => {
       if (!signal.aborted) osAddAnswer('I couldn’t prepare that drawing. Try a shorter description or check your model settings.');
@@ -640,6 +644,7 @@ function onOpenSkyEvent(ev: Record<string, any>) {
         const requested = /\b(?:draw|sketch|annotate|highlight|outline|mark)\b|\b(?:write|put|show)\b.{0,100}\b(?:on (?:the |my )?screen|overlay)\b/i.test(osTaskTitle);
         const temporary = !requested || /\b(?:temporarily|temporary|while you work)\b/i.test(osTaskTitle);
         osHasGuides ||= temporary;
+        osHasDrawing ||= !temporary;
         // Skydive-style drawings: arrow / line / circle / box / big text on the overlay.
         broadcastCursor({
           op: 'annotate',
@@ -683,14 +688,17 @@ function onOpenSkyEvent(ev: Record<string, any>) {
         broadcast({ session: 'hands', state: 'working', bubble: '' });
       }
       const answer = String(ev.answer ?? '').trim().replace(/`+/g, '').replace(/\*\*/g, '');
-      if (ev.verifyResult && osStep > 0 && WINDOWS && desktopEndpoint) {
+      const verify = ev.verifyResult && osStep > 0 && WINDOWS && desktopEndpoint;
+      if (osHasDrawing || verify) {
         const task = osTaskTitle;
         localTask = new AbortController();
         const { signal } = localTask;
         osWork('Checking the result…');
-        void verifyDesktopResult(task, signal, desktopEndpoint).catch(() => undefined).then(checked => {
+        const drawing = osHasDrawing ? waitForOverlayDrawing(osDrawing, signal) : Promise.resolve(true);
+        const result = verify ? verifyDesktopResult(task, signal, verify).catch(() => undefined) : Promise.resolve(answer);
+        void Promise.all([drawing, result]).then(([visible, checked]) => {
           if (signal.aborted) return;
-          osAddAnswer(checked || unverifiedReply(task));
+          osAddAnswer(visible ? checked || unverifiedReply(task) : 'The overlay didn’t show the requested drawing.');
           osResetUI();
         });
         break;

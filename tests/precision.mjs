@@ -104,3 +104,17 @@ test('removing the last drawing removes all its parts and leaves other marks', a
     forgetOverlayMarks();
   }
 });
+
+test('drawing confirmation waits for the renderer and respects cancellation', async () => {
+  const { syncOverlay, waitForOverlayDrawing, forgetOverlayMarks } = await import('../app/server/overlay-memory.ts');
+  const bounds = { x: 0, y: 0, w: 100, h: 100 };
+  const controller = new AbortController();
+  const cancelled = new AbortController();
+  const pending = waitForOverlayDrawing('test-drawing', controller.signal);
+  const stopped = waitForOverlayDrawing('cancelled-drawing', cancelled.signal);
+  cancelled.abort();
+  assert.equal(await stopped, false);
+  syncOverlay('assistant', [{ id: 'assistant-1', drawing: 'test-drawing', shape: 'box', bounds, position: bounds }]);
+  try { assert.equal(await pending, true); }
+  finally { forgetOverlayMarks(); }
+});

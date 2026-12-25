@@ -12,6 +12,7 @@ function overlay(enabled) {
       const animations = new Set();
       nodes.set(id, {
         style: {}, classList: { toggle() {} }, getAnimations: () => [...animations],
+        children: [],
         animate() { const a = { cancel: () => animations.delete(a) }; animations.add(a); },
       });
     }
@@ -19,7 +20,19 @@ function overlay(enabled) {
   }
   const ctx = vm.createContext({
     document: { getElementById }, matchMedia: () => ({ matches: false }),
-    window: { bobCursor: { onEvent: fn => { ctx.emit = fn; } } },
+    performance,
+    window: {
+      bobCursor: { onEvent: fn => { ctx.emit = fn; } },
+      shyInk: {
+        isText: () => false, shapeOf: mark => mark.shape, describe: svg => svg.children,
+        draw(svg) {
+          const item = { dataset: {}, remove() { svg.children.splice(svg.children.indexOf(item), 1); } };
+          svg.children.push(item);
+          return item;
+        },
+      },
+      shyInkLayout: { alignAnnotation: async (_svg, annotation) => annotation },
+    },
     innerWidth: 1000, innerHeight: 720, WINDOWS: true, pointerRevision: 0,
     cursorReady: true, cursorEnabled: true, clickEffect: enabled, raiseCursorOverlay() {},
     ensureCursorWindow: () => ctx.cursorWin, secondaryPointerWin: undefined,
@@ -34,6 +47,8 @@ function overlay(enabled) {
     set: vm.runInContext(`(${toggle})`, ctx),
     count: () => ['ring','click-ring'].reduce((n, id) => n + getElementById(id).getAnimations().length, 0),
     node: getElementById,
+    emit: ctx.emit,
+    drawings: () => vm.runInContext('sceneQueue', ctx),
   };
 }
 test('disabled effects keep the pointer and label but neither ring', () => {
@@ -44,6 +59,16 @@ test('disabled effects keep the pointer and label but neither ring', () => {
   }
   assert.equal(ui.node('pointer').style.opacity, '1');
   assert.equal(ui.node('label').textContent, 'Downloads');
+});
+
+test('guide cleanup waits for queued drawings and keeps the requested drawings', async () => {
+  const ui = overlay(true);
+  ui.emit({ op: 'annotate', shape: 'box', drawing: 'older', temporary: true });
+  ui.emit({ op: 'annotate', shape: 'box', drawing: 'current', temporary: true });
+  ui.emit({ op: 'annotate', shape: 'box', drawing: 'current' });
+  ui.emit({ op: 'clearGuides', drawing: 'current' });
+  await ui.drawings();
+  assert.deepEqual(ui.node('annos').children.map(mark => mark.dataset.markId), ['assistant-1', 'assistant-3']);
 });
 test('switching off cancels active rings and suppresses later pulses until enabled', () => {
   const ui = overlay(true);

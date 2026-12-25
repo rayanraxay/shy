@@ -229,6 +229,7 @@
   function describe(svg) {
     return Array.from(svg.querySelectorAll('g[data-bounds]'), group => ({
       id:group.dataset.markId, scene:group.dataset.scene,
+      drawing:group.dataset.drawing, temporary:group.dataset.temporary === 'true',
       shape:group.dataset.kind, color:group.dataset.color, tone:group.dataset.tone,
       text:group.dataset.text, size:group.dataset.fontSize ? Number(group.dataset.fontSize) : undefined,
       bounds:JSON.parse(group.dataset.bounds),

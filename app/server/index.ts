@@ -86,6 +86,8 @@ let engineStart: AbortController | undefined;
 let osHadCard = false;
 let osStep = 0;
 let osTaskTitle = '';
+let osDrawing = '';
+let osHasGuides = false;
 let desktopRoute = false;
 let desktopEndpoint: CustomProvider | undefined;
 
@@ -246,6 +248,8 @@ function osResetUI() {
   osStep = 0;
   osTaskTitle = '';
   broadcast({ session: 'hands', work: null });
+  if (osHasGuides) broadcastCursor({ op: 'clearGuides', drawing: osDrawing });
+  osHasGuides = false;
   broadcastCursor({ op: 'hidePointer' });
   broadcast({ session: 'bob', reply: { done: true } });
   if (osHadCard) {
@@ -343,7 +347,7 @@ function closeAgentChat() {
 
 function wantsDesktop(text: string) {
   const request = text.replace(/^(?:(?:hey|shy|please|(?:can|could|would) you)[,\s]+)+/i, '')
-    .replace(/^(?:in|on) [^,\r\n]{1,100},\s*/i, '');
+    .replace(/^(?:in|on) [^,\r\n]{1,100},\s*/i, '').replace(/^temporarily\s+/i, '');
   if (parseAction(request) || asksForScreen(request) || isDirectDesktopTask(request)) return true;
   if (/^(?:double[- ]click|right[- ]click|middle[- ]click|click|tap|hover|hold|press|drag|drop|scroll|type|paste|annotate|highlight|point (?:at|to|out)|draw .{1,80} around)\b/i.test(request)) return true;
   return /\b(?:my|the|this|current|active|foreground) (?:screen|desktop|window|tab|browser|cursor|pointer)\b/i.test(request)
@@ -409,6 +413,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   osStep = 0;
   osHadCard = false;
   osTaskTitle = text.replace(/\s+/g, ' ').slice(0, 1000);
+  osDrawing = randomUUID();
   broadcast({ session: 'bob', state: 'working', reply: { text: '' } });
   const voiceChange = changeRequestedVoice(text);
   if (voiceChange) {
@@ -479,7 +484,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
       if (signal.aborted) return;
       if (!cursorClients.size) osAddAnswer('The drawing overlay is disconnected.');
       else {
-        broadcastCursor({op:'scene', marks, placement:drawing.placement});
+        broadcastCursor({op:'scene', marks, placement:drawing.placement, drawing:osDrawing});
         osAddAnswer('Drawn on screen. Say “clear overlay” to remove it.');
       }
     }).catch(() => {
@@ -632,6 +637,9 @@ function onOpenSkyEvent(ev: Record<string, any>) {
       } else if (ev.op === 'point' && Number.isFinite(Number(args.x)) && Number.isFinite(Number(args.y))) {
         broadcastCursor({ op: 'point', x: Number(args.x), y: Number(args.y), label: String(args.label ?? ''), screenPixels: true });
       } else if (ev.op === 'annotate') {
+        const requested = /\b(?:draw|sketch|annotate|highlight|outline|mark)\b|\b(?:write|put|show)\b.{0,100}\b(?:on (?:the |my )?screen|overlay)\b/i.test(osTaskTitle);
+        const temporary = !requested || /\b(?:temporarily|temporary|while you work)\b/i.test(osTaskTitle);
+        osHasGuides ||= temporary;
         // Skydive-style drawings: arrow / line / circle / box / big text on the overlay.
         broadcastCursor({
           op: 'annotate',
@@ -639,6 +647,8 @@ function onOpenSkyEvent(ev: Record<string, any>) {
           geom: args.geom ?? {},
           text: String(args.text ?? ''),
           color: String(args.color || ''),
+          drawing: osDrawing,
+          temporary,
         });
       } else if (ev.op === 'say') {
         broadcastCursor({ op: 'say', text: String(args.text ?? '') });
@@ -648,6 +658,8 @@ function onOpenSkyEvent(ev: Record<string, any>) {
         if (drawingRequest(osTaskTitle)?.clear) {
           forgetOverlayMarks();
           broadcastCursor({ op: 'clearOverlay' });
+        } else if (osHasGuides) {
+          broadcastCursor({ op: 'clearGuides', drawing: osDrawing });
         }
       }
       break;

@@ -312,7 +312,7 @@ function showCursorEvent(event) {
     pointerRevision++;
     if (secondaryPointerWin && !secondaryPointerWin.isDestroyed()) secondaryPointerWin.hide();
   }
-  if (!cursorWin && ['clearOverlay','hide','hidePointer','removeMarks'].includes(event.op)) return;
+  if (!cursorWin && ['clearOverlay','hide','hidePointer','removeMarks','clearGuides'].includes(event.op)) return;
   const revision = pointer ? ++pointerRevision : pointerRevision;
   let target;
   if (position) {
@@ -355,7 +355,7 @@ function showCursorEvent(event) {
     if (target.isDestroyed() || (pointer && (!cursorEnabled || revision !== pointerRevision)) || (clicked && !clickEffect)) return;
     // A pulse also moves the pointer. Apply the current setting when the overlay is ready.
     target.webContents.send('cursor:event', pointer ? { ...event, clickEffect } : event);
-    if (!['hide','hidePointer','clearOverlay','style','removeMarks'].includes(event.op)) {
+    if (!['hide','hidePointer','clearOverlay','style','removeMarks','clearGuides'].includes(event.op)) {
       raiseCursorOverlay(target, event.op === 'point' || event.op === 'pulse');
     }
   };

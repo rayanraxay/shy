@@ -39,12 +39,14 @@ function pulse(x, y) {
   ], {duration:300, easing:'ease-out'});
 }
 
-function addMark(mark, scene) {
+function addMark(mark, scene, event) {
   if (!mark || typeof mark !== 'object') return;
   const text = window.shyInk.isText(window.shyInk.shapeOf(mark));
   const group = window.shyInk.draw(annos, { ...mark, color:mark.color || (text ? textColor : '') });
   group.dataset.markId = `assistant-${++nextMark}`;
   if (scene) group.dataset.scene = scene;
+  if (event.drawing) group.dataset.drawing = event.drawing;
+  if (event.temporary) group.dataset.temporary = 'true';
 }
 
 function reportMarks() {
@@ -69,7 +71,7 @@ function queueDrawing(event) {
     if (version !== sceneVersion) return;
     const diagram = event.op === 'scene' && marks.length > 1 && marks.some(mark => !window.shyInk.isText(window.shyInk.shapeOf(mark)));
     const scene = diagram ? `diagram-${++nextScene}` : undefined;
-    marks.forEach(mark => addMark(mark,scene));
+    marks.forEach(mark => addMark(mark,scene,event));
     reportMarks();
   }).catch(error => console.warn('Could not lay out an overlay drawing:', error.message));
 }
@@ -117,6 +119,18 @@ window.bobCursor.onEvent(event => {
       if (ids.has(mark.dataset.markId)) mark.remove();
     }
     reportMarks();
+    return;
+  }
+  if (event.op === 'clearGuides') {
+    const version = sceneVersion;
+    // Run after pending draws so even a guide still being laid out gets removed.
+    sceneQueue = sceneQueue.then(() => {
+      if (version !== sceneVersion) return;
+      for (const mark of Array.from(annos.children)) {
+        if (mark.dataset.temporary === 'true' && mark.dataset.drawing === event.drawing) mark.remove();
+      }
+      reportMarks();
+    });
     return;
   }
   if (event.op === 'style') {

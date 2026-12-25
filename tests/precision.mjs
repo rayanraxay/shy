@@ -81,3 +81,26 @@ test('a red overlay box can be removed by name when the engine returned a hex co
     forgetOverlayMarks();
   }
 });
+
+test('removing the last drawing removes all its parts and leaves other marks', async () => {
+  const { syncOverlay, overlayRemoval, overlayRecall, forgetOverlayMarks } = await import('../app/server/overlay-memory.ts');
+  const bounds = { x: 0, y: 0, w: 100, h: 100 };
+  const item = (id, shape, drawing, fields = {}) => ({ id, shape, drawing, bounds, position: bounds, ...fields });
+  syncOverlay('assistant', [
+    item('assistant-1', 'text', 'note', { text: 'Keep this note' }),
+    item('assistant-2', 'box', 'flowchart', { color: '#2196ff' }),
+    item('assistant-3', 'label', 'flowchart', { text: 'Start' }),
+    item('assistant-4', 'arrow', 'guide', { temporary: true }),
+  ]);
+  syncOverlay('manual-1', [item('manual-1', 'box', '')]);
+  try {
+    assert.deepEqual(overlayRemoval('Remove what you just drew.'), { ids: ['assistant-2', 'assistant-3'] });
+    assert.deepEqual(overlayRemoval('Remove the blue box.'), { ids: ['assistant-2'] });
+    assert.deepEqual(overlayRemoval('Remove the last note.'), { ids: ['assistant-1'] });
+    forgetOverlayMarks(['assistant-2', 'assistant-3']);
+    assert.match(overlayRecall('What did you just write?'), /Keep this note/);
+    assert.deepEqual(overlayRemoval('Remove everything you drew.'), { ids: ['assistant-1'] });
+  } finally {
+    forgetOverlayMarks();
+  }
+});

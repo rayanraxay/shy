@@ -34,7 +34,7 @@ function placementFor(request: string) {
 
 export function drawingRequest(input: string) {
   const text = input.replace(/^(?:(?:hey|shy|please|can you|could you)[,\s]+)+/i, '').trim();
-  if (/^(?:clear|remove|erase|clean up|clean|wipe) (?:(?:all|the|your) )*(?:overlay|drawings|annotations|screen marks|everything (?:you drew|on the overlay))[.!]?$/i.test(text)) return { clear:true };
+  if (/^(?:clear|remove|erase|clean up|clean|wipe) (?:(?:all|the|your) )*(?:overlay|drawings|annotations|screen marks|everything on the overlay)[.!]?$/i.test(text)) return { clear:true };
   const tint = /^(?:change|set|make) (?:the |your )?(?:on[- ]screen |overlay )?text (?:colou?r )?(?:to )?(#[a-f0-9]{3,8}|[a-z]+)[.!]?$/i.exec(text);
   if (tint) return {style:{color:tint[1]}};
   if (/^(?:remove|hide) (?:the |your )?(?:overlay |on-screen )?text background[.!]?$/i.test(text)) return {style:{background:'transparent'}};

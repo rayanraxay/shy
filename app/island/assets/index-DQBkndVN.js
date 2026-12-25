@@ -4721,10 +4721,9 @@ function ku(event){
   const reply=event.reply;
   if(event.state && !jl) Al(event.state);
   if(!reply) return;
-  if(reply.text==='' && !reply.done){Ul.textContent='';Zl();wu=true;Eu=1500}
+  if(reply.text==='' && !reply.done){Ul.textContent='';Ul.scrollTop=0;Zl();wu=true;Eu=1500}
   if(reply.text){
     Ul.textContent+=reply.text;
-    Ul.scrollTop=Ul.scrollHeight;
     if(Jl){Kl.feed(reply.text);if(Kl.busy && cu?.mode!=='filtered') cu?.interrupt()}
     if(yu) Cu(Ul.textContent,false);
   }

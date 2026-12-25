@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
 
-export const HOME = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
+export const HOME = process.env.SHY_HOME ?? process.env.BOB_HOME ?? path.join(os.homedir(), '.shy');
 export const ENV_FILE = path.join(HOME, '.env');
 
 const fromShell = new Set(Object.keys(process.env));

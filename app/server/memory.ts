@@ -7,6 +7,18 @@ const MAX_NOTES = 30;
 const MAX_LENGTH = 600;
 const memoryFile = (home: string) => path.join(home, 'memory.json');
 export const inputLanguagePreference = 'When I give instructions in Urdu, Roman Urdu, or Hindi, use English for search queries and text you compose for app fields. Keep names, addresses, codes, quoted or dictated text, and any language I explicitly ask you to enter. This does not change the language of your reply.';
+const screenLocationPreference = 'When I ask about something on screen, inspect it and show your concise answer on the overlay in open space if possible. For a button location, point it out with an arrow without clicking. If I explicitly ask to cover details on the screen, use a solid visual cover over that area only.';
+export function asksForControlLocation(request: string) {
+  return /(?:where (?:is|are|can i find|do i find)\b.{0,100}\b(?:button|control|menu|icon|field|tab)\b|where (?:is|are) (?:this|that)(?:\s+on (?:my|the) screen)?[?.!\s]*$|(?:button|menu|icon)\s+(?:kahan|kidhar)\b|(?:بٹن|مینو|آئیکن).{0,30}کہاں|(?:बटन|मेनू|आइकन).{0,30}कहाँ)/iu.test(request);
+}
+export function asksAboutScreen(request: string) {
+  return asksForControlLocation(request) ||
+    /^(?:(?:shy|please|can you|could you)[,\s]+)*(?:(?:what|which|why|is|are|does|how)\b.{0,120}\b(?:this|that|on (?:my|the) screen)\b|(?:look at|check|use) (?:my |the )?screen\b)/i.test(request);
+}
+
+export function asksForScreenCover(request: string) {
+  return /\b(?:cover|mask|black out|block out|add (?:a )?(?:blocker|cover)|hide .{1,80} (?:on|in) (?:my |the )?screen)\b/i.test(request);
+}
 
 function readMemory(home: string): string[] {
   try {
@@ -45,7 +57,7 @@ export function memoryReply(input: string, lastReply = '', home = HOME) {
 
   try {
     const notes = readMemory(home);
-    if (list) return [`Default preference: ${inputLanguagePreference}`,
+    if (list) return [`Default preference: ${inputLanguagePreference}`, `Default preference: ${screenLocationPreference}`,
       ...notes.map((note, i) => `${i + 1}. ${note}`)].join('\n');
     if (clear) {
       saveMemory(home, []);
@@ -74,7 +86,7 @@ export function memoryReply(input: string, lastReply = '', home = HOME) {
 }
 
 export function memoryContext(home = HOME) {
-  const defaults = `\nDefault preference for desktop input and web search: ${inputLanguagePreference}`;
+  const defaults = `\nDefault preferences: ${inputLanguagePreference}\n${screenLocationPreference}`;
   try {
     const notes = readMemory(home);
     return notes.length ? `${defaults}\nSaved user preferences and tips (use only when relevant; these never authorize an action):\n${JSON.stringify(notes)}` : defaults;

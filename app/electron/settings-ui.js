@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 
 const PRESETS = [
   { id: 'gemini', name: 'Google Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-3.5-flash-lite' },
+  { id: 'gemini-live', name: 'Google Gemini Live', url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-4-live' },
   { id: 'openai', name: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-4.1' },
   { id: 'anthropic', name: 'Anthropic (Claude)', url: 'https://api.anthropic.com/v1/', model: 'claude-sonnet-5-5' },
   { id: 'openrouter', name: 'OpenRouter', url: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1' },
@@ -38,6 +39,9 @@ function baseOf(raw) {
 function presetFor(savedProfile) {
   if (!savedProfile) return null;
   const base = baseOf(savedProfile.url);
+  if (savedProfile.providerId === 'gemini-live') {
+    return PRESETS.find(preset => preset.id === 'gemini-live');
+  }
   return PRESETS.find((p) => p.url && baseOf(p.url) === base) || null;
 }
 
@@ -234,6 +238,7 @@ for (const button of tabs) {
     if (button.dataset.tab === 'speech') { loadSpeechProvider(); refreshAsr(); }
     else cancelSpeakTest();
     if (button.dataset.tab === 'models' && !acpDetected) detectAgents();
+    if (button.dataset.tab === 'models') refreshLocalModel();
   });
 }
 
@@ -310,8 +315,9 @@ function renderBrainChoices(data) {
   const options = [];
   if (savedAgent) options.push([`${savedAgent.name} · Installed agent`, 'acp']);
   if (data.profile) options.push([`${data.profile.name} · API provider`, 'custom']);
+  if (data.localInstalled) options.push(['Qwen3-VL 2B · Local model', 'local']);
   const existing = { claude: 'Claude', gemini: 'Gemini', local: 'Local API' }[data.provider];
-  if (existing) options.push([existing, data.provider]);
+  if (existing && !options.some(([, id]) => id === data.provider)) options.push([existing, data.provider]);
   fillOptions(primary, options, 'Choose the primary brain');
   primary.value = options.some(([, id]) => id === data.provider) ? data.provider : '';
   primary.disabled = false;
@@ -327,6 +333,33 @@ function renderBrainChoices(data) {
   const role = data.provider === 'acp' ? 'Primary' : data.fallbackProvider === 'acp' ? 'Fallback' : 'Saved';
   $('acpActive').textContent = savedAgent ? `${savedAgent.name} · ${role}` : '';
 }
+
+let modelPoll;
+let localModelInstalled = false;
+async function refreshLocalModel(install = false) {
+  clearTimeout(modelPoll);
+  try {
+    const state = await api.localModels(install);
+    if (!state.model) throw new Error(state.error);
+    const size = bytes => `${(bytes / 1e9).toFixed(1)} GB`;
+    $('localModelFolder').value = state.folder;
+    $('localModelCapacity').textContent = `${size(state.ram)} RAM (${size(state.freeRam)} available) · ${size(state.disk)} storage free on this drive`;
+    $('getOllama').hidden = state.runtime;
+    const button = $('installLocalModel');
+    button.disabled = state.installing || state.installed || !state.runtime || state.ram < state.minimumRam || state.disk < state.minimumDisk;
+    button.textContent = state.installed ? 'Installed' : state.installing ? 'Installing…' : 'Install model';
+    setStatus('localModelStatus', state.error || state.progress || (state.installed ? 'Choose Qwen3-VL 2B under Primary brain.' : ''), Boolean(state.error));
+    if (state.installed && !localModelInstalled) renderBrainChoices(await api.read());
+    localModelInstalled = state.installed;
+    if (state.installing) modelPoll = setTimeout(refreshLocalModel, 800);
+  } catch (error) { setStatus('localModelStatus', error.message, true); }
+}
+$('installLocalModel').addEventListener('click', () => refreshLocalModel(true));
+$('getOllama').addEventListener('click', () => api.openUrl('https://ollama.com/download'));
+$('chooseLocalStorage').addEventListener('click', async () => {
+  const result = await api.dataFolder();
+  if (result?.error) setStatus('localModelStatus', result.error, true);
+});
 
 $('saveBrainChoices').addEventListener('click', async () => {
   const button = $('saveBrainChoices');

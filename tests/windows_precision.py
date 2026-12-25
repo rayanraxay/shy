@@ -65,6 +65,14 @@ class Precision(unittest.TestCase):
         explicit = Config(provider="openrouter", base_url="https://example.test/v1", model="qwen3.5-omni-flash", coordinates="pixels")
         self.assertFalse(explicit.relative_coordinates())
 
+    def test_screen_question_cannot_dispatch_a_click(self):
+        call = NS(function=NS(name="click"))
+        task = NS(shy_read_only=True, toolbox=self.box)
+        result = sky.agent.Agent._run_call(task, call)
+        self.assertFalse(result.ok)
+        self.assertIn("without sending input", result.text)
+        self.assertEqual(self.events, [])
+
     def test_click_holds_target_until_release_and_restores(self):
         mouse.click(self.pointer, 40, 60, clicks=2, interval=.06)
         self.assertEqual([e[1] for e in self.events], [(40,60)]*4)

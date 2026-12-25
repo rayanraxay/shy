@@ -381,6 +381,8 @@ def focused_field(reader, element, point):
 
 
 def parse_command(text):
+    if text.startswith("[Shy read-only screen task]\n"):
+        return None
     command = original_parse(text)
     if command and any(op == "type" for op, _ in command.steps):
         # A target or next action belongs to the request, never to the inserted text.
@@ -621,12 +623,17 @@ def record(task, turn, replies):
 
 
 def run(task, user_text, *args, **kwargs):
+    marker = "[Shy read-only screen task]\n"
+    task.shy_read_only = user_text.startswith(marker)
+    if task.shy_read_only:
+        user_text = user_text.removeprefix(marker)
     task.shy_risky_request = bool(risky_request.search(user_text))
     task.toolbox.shy_attempt = task.toolbox.shy_click = None
     task.toolbox.shy_target_stale = False
     try:
         return original_run(task, user_text, *args, **kwargs)
     finally:
+        task.shy_read_only = False
         task.toolbox.shy_attempt = task.toolbox.shy_click = None
 
 
@@ -638,6 +645,10 @@ def steer(task, text):
 def run_call(task, tool_call):
     token = current_task.set(task)
     try:
+        if getattr(task, "shy_read_only", False) and tool_call.function.name not in {
+            "look", "screenshot", "list_controls", "point", "annotate", "mark_control",
+        }:
+            return tools.ToolResult("This is a screen question. Inspect the screen or use the overlay without sending input.", ok=False)
         if getattr(task.toolbox, "shy_target_stale", False) and tool_call.function.name in safety.ACTION_TOOLS:
             return failed("Previous action was declined or failed. Check the screen before continuing.")
         result = original_run_call(task, tool_call)

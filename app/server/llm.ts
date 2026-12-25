@@ -2,16 +2,23 @@
 // Claude goes through its own SDK in each caller; Gemini and local models both speak the OpenAI chat format,
 // so this one small adapter covers them. With a local model nothing he hears or sees leaves this Mac.
 import fs from 'node:fs';
+import path from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import { env, HOME, loadEnv } from './env.ts';   // first, so BOB_PROVIDER in ~/.bob/.env counts
 import { customEndpoint, readCustomProvider, type CustomProvider } from './custom-provider.ts';
 import { readAcpProfile } from './acp-agent.ts';
+import { geminiLiveReply, isGeminiLive } from './gemini-live.ts';
 
 export type Provider = 'claude' | 'gemini' | 'local' | 'custom' | 'acp';
+export function installedLocalEndpoint(home = HOME): CustomProvider | undefined {
+  if (!fs.existsSync(path.join(home, 'local-provider.json'))) return;
+  return { name: 'Qwen3-VL 2B', url: 'http://127.0.0.1:11435/v1', model: 'qwen3-vl:2b', apiKey: '' };
+}
 interface Brain { provider?: Provider; gemini?: { fast?: string; strong?: string }; local?: { url?: string; fast?: string; strong?: string } }
 
 const cfg = (JSON.parse(fs.readFileSync(new URL('../config.json', import.meta.url), 'utf8')) as { brain?: Brain }).brain ?? {};
 export function localTextModel() {
+  if (current === 'local' && installedLocalEndpoint()) return installedLocalEndpoint();
   const base = process.env.BOB_LOCAL_URL ?? cfg.local?.url ?? 'http://localhost:11434/v1/';
   const selected = current === 'custom' ? readCustomProvider(HOME) : undefined;
   const isLocal = (url: string) => ['localhost', '127.0.0.1', '[::1]'].includes(URL.parse(url)?.hostname ?? '');
@@ -34,6 +41,7 @@ export function setProvider(p: string) {
 
 /** fast: chat, dictation, the risk check and his hands' first try. strong: his hands when the fast one stalls. */
 export function models(): { fast: string; strong: string } {
+  if (current === 'local' && installedLocalEndpoint()) return { fast: 'qwen3-vl:2b', strong: 'qwen3-vl:2b' };
   if (current === 'custom' || current === 'acp') {
     const model = readCustomProvider(HOME)?.model;
     if (!model) throw new LLMError('Set up your custom endpoint in Settings first.');
@@ -77,12 +85,20 @@ export async function complete(req: { model?: string; system: string; messages: 
   loadEnv();
   const gemini = current === 'gemini';
   const useCustom = Boolean(req.endpoint) || current === 'custom' || current === 'acp';
-  const custom = req.endpoint ?? (useCustom ? readCustomProvider(HOME) : undefined);
+  const custom = req.endpoint ?? (useCustom ? readCustomProvider(HOME) : current === 'local' ? installedLocalEndpoint() : undefined);
   if (useCustom && !custom) throw new LLMError('Choose an API provider in Settings → Models for this task.');
   const base = gemini ? 'https://generativelanguage.googleapis.com/v1beta/openai/' : (process.env.BOB_LOCAL_URL ?? cfg.local?.url ?? 'http://localhost:11434/v1/');
   const key = custom ? custom.apiKey : gemini ? env('GEMINI_API_KEY') ?? env('GOOGLE_API_KEY') : env('LOCAL_API_KEY') ?? 'local';
-  if (!custom && gemini && !key) throw new LLMError('I need a Gemini key to think: add GEMINI_API_KEY to ~/.bob/.env (menu › Bob\'s brain › Add an API key…).');
+  if (!custom && gemini && !key) throw new LLMError('Add GEMINI_API_KEY using Shy’s tray menu → Add an API key.');
   const model = req.model ?? custom?.model ?? models().fast;
+  if (custom && isGeminiLive(custom.url, model)) {
+    if (req.tools?.length || req.json || req.messages.some(message => typeof message.content !== 'string' && message.content !== null)) {
+      throw new LLMError('Gemini Live is available for conversation. Choose a vision model for this task.');
+    }
+    const text = await geminiLiveReply(key, model, req.system,
+      req.messages.map(message => message.content).filter(Boolean).join('\n'), req.signal);
+    return { text, calls: [], message: { role: 'assistant', content: text } };
+  }
   let res: Response;
   try {
     res = await fetch(custom ? customEndpoint(custom.url) : new URL('chat/completions', base), {

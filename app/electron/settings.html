@@ -162,6 +162,15 @@
           </div>
           <p id="acpStatus" class="status"></p>
         </section>
+        <section class="speech-provider" aria-labelledby="localModelsTitle">
+          <div class="speech-heading"><h2 id="localModelsTitle">Local models</h2></div>
+          <label>Model<select id="localLanguageModel"><option value="qwen3-vl:2b">Qwen3-VL 2B · chat and vision</option></select></label>
+          <p class="hint">Minimum: 8 GB RAM and 3 GB free storage. Model download: about 1.9 GB. Requires Ollama 0.12.7 or newer.</p>
+          <p id="localModelCapacity" class="hint"></p>
+          <label>Model storage<input id="localModelFolder" readonly></label>
+          <div class="row"><button id="chooseLocalStorage" type="button">Change Shy data folder…</button><button id="installLocalModel" type="button">Install model</button><button id="getOllama" type="button" hidden>Get Ollama</button></div>
+          <p id="localModelStatus" class="status"></p>
+        </section>
         <h2>API provider</h2>
         <div class="pair">
           <label>Provider<select id="provider"></select></label>

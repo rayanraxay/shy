@@ -8,6 +8,7 @@ import { menuItems } from './menu.mjs';
 import { activeGroqProviders, ISLAND_BACKGROUNDS, motionSettings, providerSettings, readCursorSettings } from './settings.mjs';
 import { readCustomProvider } from '../server/custom-provider.ts';
 import { readAcpProfile } from '../server/acp-agent.ts';
+import { localModels } from './local-models.mjs';
 import { windowsDesktop } from './windows-desktop.mjs';
 import { connectDesktop } from './desktop-tasks.mjs';
 import fs from 'node:fs';
@@ -70,22 +71,31 @@ if (WINDOWS) app.setAppUserModelId(shyAppId);
 // The single-instance lock and window.json live in userData: give each extra port its own, so a
 // second server (BOB_PORT=4791 npm run dev) gets its own window instead of being turned away.
 if (PORT !== '4848') app.setPath('userData', `${app.getPath('userData')}-${PORT}`);
+const primary = app.requestSingleInstanceLock();
 // The island lives at the top centre of the main screen, over the menu bar and the notch. The window is
 // big enough for the island fully open; everything outside the island is click-through (see 'hover').
 const WIN = { width: 460, height: 760 };   // tall enough for a long reply plus two rows of cards; click-through outside them
 const locationFile = path.join(app.getPath('userData'), 'shy-data-location.json');
-const legacyHome = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
+const legacyHome = path.join(os.homedir(), '.bob');
 const legacyEngineHome = process.env.OPENSKY_HOME ?? path.join(os.homedir(), '.opensky');
 function savedLocation() {
   try {
     const { folder } = JSON.parse(fs.readFileSync(locationFile, 'utf8'));
     if (path.isAbsolute(folder) && fs.statSync(folder).isDirectory()) return folder;
   } catch { /* first launch or disconnected drive */ }
-  return legacyHome;
+  if (process.env.SHY_HOME || process.env.BOB_HOME) return process.env.SHY_HOME || process.env.BOB_HOME;
+  const home = path.join(os.homedir(), '.shy');
+  if (primary && !fs.existsSync(home) && fs.existsSync(legacyHome)) {
+    try { fs.renameSync(legacyHome, home); }
+    catch { return legacyHome; }
+  }
+  return home;
 }
 const BOB_HOME = savedLocation();
+const local = localModels(BOB_HOME);
 const engineHome = path.join(BOB_HOME, 'opensky');
 process.env.BOB_HOME = BOB_HOME;
+process.env.SHY_HOME = BOB_HOME;
 process.env.OPENSKY_HOME = engineHome;
 const nodeEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1',
   ...(MAC ? { PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? '/usr/bin:/bin'}` } : {}) };
@@ -111,6 +121,7 @@ function save() {
 }
 let movingData = false;
 async function chooseDataFolder(owner) {
+  if (local.state().installing) return { error: 'Wait for the local model download to finish before moving Shy’s data.' };
   if (movingData) return { error: 'Shy is already moving its settings.' };
   movingData = true;
   try {
@@ -147,7 +158,7 @@ function sendSpeechProvider() {
 }
 async function sendCleanupScreenshot(child, id, purpose) {
   let image;
-  if (purpose === 'desktop-result' || activeGroqProviders(BOB_HOME).cleanup?.vision) {
+  if (purpose === 'desktop-result' || purpose === 'screen-question' || activeGroqProviders(BOB_HOME).cleanup?.vision) {
     try {
       const point = purpose === 'desktop-result' ? lastDesktopPoint : undefined;
       const display = screen.getDisplayNearestPoint(point ?? screen.getCursorScreenPoint());
@@ -170,7 +181,9 @@ let { enabled: cursorEnabled, size: cursorSize, clickEffect } = readCursorSettin
 let lastDesktopPoint;
 
 const openSettings = providerSettings(BOB_HOME, chooseProvider, {
+  localModels: local,
   setBrainChoices: async (primary, fallback) => {
+    if (primary === 'local' && local.state().installed) await local.start();
     prefs.provider = primary;
     prefs.fallbackProvider = fallback;
     save();
@@ -526,6 +539,7 @@ function createWindow() {
     if (!LINUX) win.setIgnoreMouseEvents(true, { forward: true });
     if (placement) win.webContents.send('island:placement', placement);
     applyPrefs();
+    if (!userHidden && !win.isVisible()) win.showInactive();
     setTimeout(tellUpdate, 5000);
   });
   // Never let a renderer/GPU hiccup make the island vanish: reload it and bring it back.
@@ -547,9 +561,12 @@ function createWindow() {
     if (win && !win.isDestroyed()) win.showInactive();
   });
   // The server may still be starting (npm run dev launches both); retry until it answers.
-  win.webContents.on('did-fail-load', () => setTimeout(() => win.loadURL(URL), 1000));
+  win.webContents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
+    if (code === -3 || !mainFrame) return;
+    setTimeout(() => { if (win && !win.isDestroyed() && !quitting) void win.loadURL(URL).catch(() => {}); }, 1000);
+  });
   win.once('ready-to-show', () => win.showInactive());
-  win.loadURL(URL);
+  void win.loadURL(URL).catch(() => {});
 }
 
 function applyMotion() {
@@ -586,9 +603,13 @@ function sendProvider(tries = 20) {
     });
 }
 function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); if (key === 'sessions' || SERVER_PREFS.includes(key)) sendSettings(); }
-function chooseProvider(id) {
+async function chooseProvider(id) {
   if (id === 'custom' && !readCustomProvider(BOB_HOME)) return openSettings();
   if (id === 'acp' && !readAcpProfile(BOB_HOME)) return openSettings();
+  if (id === 'local' && local.state().installed) {
+    try { await local.start(); }
+    catch { return openSettings(); }
+  }
   prefs.provider = id;
   if (prefs.fallbackProvider === id) prefs.fallbackProvider = 'none';
   save();
@@ -618,7 +639,11 @@ function setTalkShortcut(value) {
   return { shortcut: value };
 }
 function talk(how = 'talkKey') {
-  if (how === 'talkKey') return void win.webContents.executeJavaScript('window.bob?.talkKey?.()').catch(() => {});   // a switch: stay in your app
+  if (how === 'talkKey') {
+    userHidden = false;
+    if (!win.isVisible()) win.showInactive();
+    return void win.webContents.executeJavaScript('window.bob?.talkKey?.()').catch(() => {});
+  }
   userHidden = false;
   win.show();
   app.focus({ steal: true });   // no Dock icon, so macOS won't hand us focus otherwise
@@ -789,12 +814,11 @@ ipcMain.on('keys', (event, on) => {
 });
 
 // One Shy per port: a second launch (npm run dev twice, say) just shows the one already running.
-const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
-app.on('second-instance', () => win?.showInactive());
+app.on('second-instance', () => { userHidden = false; win?.showInactive(); });
 
 // Installed as Shy the Notchling.app: start the server ourselves, on Electron's own Node, logging to
-// ~/.bob/app.log. (`npm run dev` starts it the other way round.) If one is already running it just exits.
+// app.log in the data folder. (`npm run dev` starts it the other way round.)
 if (primary && app.isPackaged) {
   const home = BOB_HOME;
   fs.mkdirSync(home, { recursive: true });
@@ -807,7 +831,8 @@ if (primary && app.isPackaged) {
   try {
     server = spawn(process.execPath, [path.join(app.getAppPath(), 'server/index.ts')], {
       cwd: app.getAppPath(), stdio: ['ignore', log, log, 'ipc'], windowsHide: true,
-      env: { ...nodeEnv, BOB_WEB_ROOT: path.join(app.getAppPath(), 'island'), BOB_SHOW_SESSIONS: prefs.sessions ? '1' : '0' },
+      env: { ...nodeEnv, BOB_WEB_ROOT: path.join(app.getAppPath(), 'island'), BOB_SHOW_SESSIONS: prefs.sessions ? '1' : '0',
+        SHY_INITIAL_PROVIDER: prefs.provider, SHY_INITIAL_FALLBACK: prefs.fallbackProvider ?? 'none' },
     });
     const child = server;
     if (!WINDOWS) connectDesktop(child, () => win, displayThumbnail);
@@ -820,6 +845,7 @@ if (primary && app.isPackaged) {
 }
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => {
+  local.close();
   quitting = true;
   try { clearTimeout(audioMeterRestart); } catch { /* ignore */ }
   try { audioMeter?.kill(); } catch { /* ignore */ }
@@ -859,6 +885,7 @@ app.whenReady().then(() => {
   }
   startCursorEvents();
   startAudioMeter();
+  if (prefs.provider === 'local' && local.state().installed) void local.start().catch(() => {});
   sendProvider();
   sendSettings();
   if (MAC) {

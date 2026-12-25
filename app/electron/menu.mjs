@@ -4,8 +4,8 @@
 
 export const ASK = ['Open Downloads', 'Open Calculator', 'Open github.com', 'Scroll down', 'Desktop help'];
 export const BRAINS = [
-  ['claude', 'Claude', 'ANTHROPIC_API_KEY in ~/.bob/.env'],
-  ['gemini', 'Gemini', 'GEMINI_API_KEY in ~/.bob/.env'],
+  ['claude', 'Claude', 'ANTHROPIC_API_KEY in Shy’s .env'],
+  ['gemini', 'Gemini', 'GEMINI_API_KEY in Shy’s .env'],
   ['local', 'This Mac (private)', 'Ollama or LM Studio running'],
 ];
 const mins = (ms) => Math.max(1, Math.round(ms / 60_000));

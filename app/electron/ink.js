@@ -208,9 +208,10 @@
       });
     } else if (['circle','ellipse','oval'].includes(kind)) {
       stroke('ellipse',{cx:x+w/2,cy:y+h/2,rx:Math.max(2,Math.abs(w/2)),ry:Math.max(2,Math.abs(h/2))});
-    } else if (['box','rect','rectangle','highlight'].includes(kind)) {
-      stroke('rect',{x:Math.min(x,x+w),y:Math.min(y,y+h),width:Math.abs(w),height:Math.abs(h),rx:5,
-        fill:kind==='highlight'?color:'none','fill-opacity':.15,'stroke-width':kind==='highlight'?1:pen});
+    } else if (['box','rect','rectangle','highlight','cover'].includes(kind)) {
+      stroke('rect',{x:Math.min(x,x+w),y:Math.min(y,y+h),width:Math.abs(w),height:Math.abs(h),rx:kind==='cover'?0:5,
+        fill:kind==='cover'?'#111214':kind==='highlight'?color:'none',
+        'fill-opacity':kind==='cover'?1:.15,'stroke-width':kind==='cover'?0:kind==='highlight'?1:pen});
     } else if (['arrow','line','underline'].includes(kind)) {
       const delay=stroke('line',{x1:x,y1:y,x2,y2});
       if (kind==='arrow') {

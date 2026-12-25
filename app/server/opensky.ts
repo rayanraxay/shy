@@ -288,7 +288,7 @@ class SignatureProxy {
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = req.url ?? '';
     if (req.method === 'GET' && url.startsWith('/v1/models')) {
-      if (this.agent && !this.options.apiFirst) {
+      if (!this.options.api || (this.agent && !this.options.apiFirst)) {
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(wellFormedJSON({ data: [{ id: this.options.model }] }));
         return;
       }
@@ -370,7 +370,7 @@ For screen guidance, inspect the current screenshot before picking positions. Sh
     if (this.agent && !this.options.apiFirst && await tryAgent()) return;
     if (this.signal?.aborted) { res.end(); return; }
     if (!this.options.api) {
-      this.lastProviderIssue = this.agentError;
+      this.lastProviderIssue = this.agentError ?? 'Choose a vision provider in Shy Settings → Models.';
       res.writeHead(502, { 'Content-Type': 'application/json' }).end(wellFormedJSON({ error: { message: this.lastProviderIssue } }));
       return;
     }
@@ -463,6 +463,7 @@ class OpenSkyBridge {
   private listeners = new Set<(event: OpenSkyEvent) => void>();
   private taskText = '';
   private stamp = '';
+  private brainKey = '';
 
   on(listener: (event: OpenSkyEvent) => void): () => void {
     this.listeners.add(listener);
@@ -524,12 +525,13 @@ class OpenSkyBridge {
 
   private async startEngine(options?: DesktopBrain): Promise<void> {
     const custom = options ?? readCustomProvider(HOME);
-    if (!custom) throw new DesktopError('Choose a provider in Shy Settings → Models.');
     const enginePath = findEngine();
     if (!fs.existsSync(enginePath)) throw new DesktopError('Shy’s desktop controls are missing. Reinstall Shy to restore them.');
     this.stamp = configStamp();
+    this.brainKey = JSON.stringify([options?.model, options?.agent?.agentId, options?.agent?.model, options?.apiFirst]);
 
-    this.proxy = new SignatureProxy(options ?? { model: custom.model, api: custom as CustomProvider, apiFirst: true });
+    const engineBrain = options ?? { model: custom?.model ?? 'shy-desktop', api: custom as CustomProvider | undefined, apiFirst: true };
+    this.proxy = new SignatureProxy(engineBrain);
     const baseUrl = await this.proxy.start();
 
     const ready = new Promise<void>((resolve, reject) => {
@@ -554,7 +556,7 @@ class OpenSkyBridge {
       OPENSKY_SHELL_PID: String(process.ppid), // hides Bob's own island from screenshots
       OPENSKY_PROVIDER: 'bobgemini',
       OPENSKY_BASE_URL: baseUrl,
-      OPENSKY_MODEL: custom.model,
+      OPENSKY_MODEL: engineBrain.model,
       OPENSKY_API_KEY: 'bob-local-proxy',
       BOB_BLANK_CUR: '', // Shy's overlay should never replace the user's Windows cursor.
     };
@@ -595,7 +597,7 @@ class OpenSkyBridge {
     }
     // Also mute older runtimes supplied through the optional engine override.
     this.send('voice.stop', { cancel: true });
-    console.log('[opensky] engine ready with', custom.model);
+    console.log('[opensky] engine ready with', engineBrain.model);
   }
 
   private async startIfNeeded(options?: DesktopBrain): Promise<void> {
@@ -606,11 +608,21 @@ class OpenSkyBridge {
   }
 
   async runTask(text: string, signal?: AbortSignal, options?: DesktopBrain): Promise<void> {
-    const alive = this.proc && this.proc.exitCode === null;
-    if (alive && (configStamp() !== this.stamp || (!this.running && (options?.agent || this.lastUsedAgent)))) this.dispose();
-    await this.startIfNeeded(options);
+    await this.warmUp(options);
     if (signal?.aborted) return;
     this.taskText = text;
+    this.dispatchTask(text, signal);
+  }
+
+  async warmUp(options?: DesktopBrain): Promise<void> {
+    const key = JSON.stringify([options?.model, options?.agent?.agentId, options?.agent?.model, options?.apiFirst]);
+    if (this.starting) await this.starting;
+    const alive = this.proc && this.proc.exitCode === null;
+    if (alive && !this.running && (configStamp() !== this.stamp || key !== this.brainKey)) this.dispose();
+    await this.startIfNeeded(options);
+  }
+
+  private dispatchTask(text: string, signal?: AbortSignal) {
     if (this.proxy && (!this.running || /\bchess\b|شطرنج|शतरंज/iu.test(text))) {
       this.proxy.postActionScreen = false;
       this.proxy.lastProviderIssue = undefined;
@@ -619,7 +631,6 @@ class OpenSkyBridge {
         && /\b(?:play|move|start playing|make|khelo|chalo)\b|کھیلو|چال|खेलो|चाल/iu.test(text);
     }
     if (this.proxy) {
-      this.lastUsedAgent = Boolean(options?.agent) || (this.running && this.lastUsedAgent);
       if (signal) this.proxy.signal = signal;
       this.proxy.directTask = isDirectDesktopTask(text);
       const action = this.proxy.directTask || this.proxy.chessMoveRequired
@@ -638,7 +649,6 @@ class OpenSkyBridge {
   stopTask() {
     if (this.running || this.asking) this.send('task.stop', { why: 'Stopped' });
   }
-  private lastUsedAgent = false;
 
   dispose() {
     const proc = this.proc;

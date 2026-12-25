@@ -127,7 +127,7 @@ function explain(e: unknown): string {
   if (e instanceof Anthropic.RateLimitError) return "I'm rate-limited. Try me again in a minute.";
   if (e instanceof Anthropic.APIConnectionError) return "I can't reach Anthropic right now.";
   if (e instanceof Anthropic.APIError) return `Something broke on the API side (${e.status}).`;
-  if (e instanceof Anthropic.AnthropicError) return 'I need an API key to think: add ANTHROPIC_API_KEY to ~/.bob/.env (menu › Bob\'s brain › Add an API key…).';
+  if (e instanceof Anthropic.AnthropicError) return 'Add ANTHROPIC_API_KEY using Shy’s tray menu → Add an API key.';
   if (provider() !== 'claude') console.error(`[bob] ${NAME[provider()]} chat failed:`, e);
   console.error('[bob] chat failed:', e);
   return 'Something went wrong. The server log has details.';

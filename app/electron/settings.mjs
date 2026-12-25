@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { readCustomProvider, saveCustomProvider } from '../server/custom-provider.ts';
 import { acpListModels, acpTestPrompt, discoverAcpAgents, readAcpProfile, saveAcpProfile } from '../server/acp-agent.ts';
+import { geminiLiveModels, geminiLiveReply, isGeminiLive } from '../server/gemini-live.ts';
 import { readVoiceSettings, REPLY_LANGUAGES, saveVoiceSettings, SPEAKING_VOICES, speechPlan, voiceCatalog } from '../server/voice-settings.ts';
 import { EMPTY_PROMPTS, DEFAULT_CLEANUP_PROMPT, DEFAULT_CONTEXT_PROMPT, GROQ_SPEECH_MODELS, GROQ_CLEANUP_MODEL, GROQ_CLEANUP_MODELS, GROQ_VISION_MODEL, OPENAI_TRANSCRIPTION_MODEL, OPENAI_TRANSCRIPTION_URL, listGroqModels, listTranscriptionModels, voiceEndpoint } from '../server/groq-speech.ts';
 
@@ -416,7 +417,7 @@ export function providerSettings(home, activate, hooks = {}) {
         const stat = fs.statSync(path.join(modelsDir, file));
         models.push({
           id: file, name: file.replace(/^ggml-/, '').replace(/\.bin$/, ''),
-          desc: 'Model file in .bob\\models', size: `${Math.round(stat.size / 1024 ** 2)} MB`, speed: 'Custom', lang: 'Custom', badge: '', url: '',
+          desc: 'Model file in Shy’s data folder', size: `${Math.round(stat.size / 1024 ** 2)} MB`, speed: 'Custom', lang: 'Custom', badge: '', url: '',
           installed: true, installedBytes: stat.size, partialBytes: 0, downloading: null,
           active: active === file, bundled: false,
         });
@@ -494,6 +495,7 @@ export function providerSettings(home, activate, hooks = {}) {
       agent: readAcpProfile(home) ?? null,
       provider: prefs.provider,
       fallbackProvider: prefs.fallbackProvider ?? 'none',
+      localInstalled: hooks.localModels?.state().installed ?? false,
       voice: { speak: prefs.speak === true, muted: prefs.muted === true },
       islandBackground: ISLAND_BACKGROUNDS.includes(prefs.islandBackground) ? prefs.islandBackground : 'solid',
       motion: motionSettings(prefs.motion),
@@ -604,6 +606,7 @@ export function providerSettings(home, activate, hooks = {}) {
     const available = [hooks.getPrefs?.()?.provider];
     if (savedProfile()) available.push('custom');
     if (readAcpProfile(home)) available.push('acp');
+    if (hooks.localModels?.state().installed) available.push('local');
     if (!available.includes(primary) || !['claude', 'gemini', 'local', 'custom', 'acp'].includes(primary)) return { error: 'Save the provider or agent before choosing it as your primary brain.' };
     if (fallback !== 'none' && (!['custom', 'acp'].includes(fallback) || fallback === primary || !available.includes(fallback))) return { error: 'Choose a different saved brain as the fallback.' };
     try {
@@ -611,6 +614,12 @@ export function providerSettings(home, activate, hooks = {}) {
     } catch {
       return { error: 'Could not save the brain choices.' };
     }
+  });
+
+  ipcMain.handle('settings:local-models', (event, install) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    if (install === true) void hooks.localModels.install();
+    return hooks.localModels.state();
   });
 
   ipcMain.handle('settings:models', async (event, request) => {
@@ -622,6 +631,7 @@ export function providerSettings(home, activate, hooks = {}) {
       let key = String(request?.apiKey || '').trim();
       if (!key && saved?.apiKey && sameEndpoint(saved.url, url)) key = saved.apiKey;
       const ends = endpoints(url);
+      if (providerId === 'gemini-live') return { models: geminiLiveModels };
       const headers = { Accept: 'application/json', ...authHeaders(providerId, key) };
       delete headers['Content-Type'];
       const res = await fetch(ends.models, { headers, signal: AbortSignal.timeout(20000) });
@@ -649,6 +659,10 @@ export function providerSettings(home, activate, hooks = {}) {
       if (!key && saved?.apiKey && sameEndpoint(saved.url, url)) key = saved.apiKey;
       const ends = endpoints(url);
       const started = Date.now();
+      if (isGeminiLive(url, model)) {
+        const reply = await geminiLiveReply(key, model, 'Reply with one word only.', 'Say OK.');
+        return { ok: true, ms: Date.now() - started, reply };
+      }
       const res = await fetch(ends.chat, {
         method: 'POST',
         headers: authHeaders(providerId, key),

@@ -875,7 +875,8 @@ export async function acpListModels(home: string, input: { agentId?: string }): 
 }
 
 /** One harmless prompt in a fresh session, used by the Test button in Settings. */
-export async function acpTestPrompt(home: string, input: { agentId?: string; model?: string }, timeoutMs = 90_000): Promise<{
+export async function acpTestPrompt(home: string, input: { agentId?: string; model?: string }, timeoutMs = 90_000,
+  vision?: { image: AcpImage; expected: string }): Promise<{
   ok: true; ms: number; reply: string; agent: string; version?: string; model: string;
 }> {
   const agent = acpAgent(String(input?.agentId ?? ''));
@@ -886,8 +887,13 @@ export async function acpTestPrompt(home: string, input: { agentId?: string; mod
   const timer = AbortSignal.timeout(timeoutMs);
   try {
     await session.start();
-    const result = await session.prompt('Reply with the single word: OK', { signal: timer, timeoutMs });
+    if (vision && session.promptCapabilities.image !== true) throw new AcpError(`${agent.name} does not accept screenshots over ACP.`);
+    const result = await session.prompt(vision ? 'What color fills this image? Reply with one color word only.' : 'Reply with the single word: OK',
+      { signal: timer, timeoutMs, images: vision ? [vision.image] : [] });
     if (!result.text) throw new AcpError(`${agent.name} replied without any text.`);
+    if (vision && result.text.trim().replace(/[^a-z]/gi, '').toLowerCase() !== vision.expected) {
+      throw new AcpError('This model did not identify the test image. Try another vision model or set a vision API fallback.');
+    }
     return { ok: true, ms: Date.now() - started, reply: result.text.slice(0, 400), agent: session.agentInfo.name || agent.name,
       version: session.agentInfo.version, model: session.currentModel || model };
   } catch (error) {

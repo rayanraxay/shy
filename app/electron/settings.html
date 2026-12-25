@@ -126,9 +126,18 @@
       </section>
       <section id="tab-models" class="tab">
         <h1>Models</h1>
+        <section class="speech-provider" aria-labelledby="brainChoicesTitle">
+          <div class="speech-heading"><h2 id="brainChoicesTitle">Shy’s brain</h2></div>
+          <p class="hint">Save an installed agent or API provider below, then choose which Shy uses first. An optional fallback can take over if the primary cannot reply.</p>
+          <div class="pair">
+            <label>Primary brain<select id="primaryBrain" disabled></select></label>
+            <label>Fallback brain<select id="fallbackBrain" disabled></select></label>
+          </div>
+          <div class="row"><button id="saveBrainChoices" class="primary" type="button" disabled>Apply brain choices</button><span id="brainChoicesStatus" class="status"></span></div>
+        </section>
         <section class="speech-provider" aria-labelledby="acpTitle">
           <div class="speech-heading"><h2 id="acpTitle">Installed agents (ACP)</h2><span id="acpActive" class="pill"></span></div>
-          <p class="hint">Chat with OpenCode, Command Code, or another installed agent using its own sign-in. Desktop control uses the vision API provider below.</p>
+          <p class="hint">Use OpenCode, Command Code, or another installed agent for chat and desktop tasks. For desktop tasks, choose a model that can read screenshots, or set a vision API provider as fallback.</p>
           <div class="pair">
             <label>Agent<select id="acpAgent" disabled><option value="">Detecting agents…</option></select></label>
             <div class="model-field">
@@ -148,7 +157,8 @@
             <button id="acpDetect" type="button">Detect agents</button>
             <button id="acpLoad" type="button" disabled>Load models</button>
             <button id="acpTest" type="button" disabled>Test agent</button>
-            <button id="acpUse" class="primary" type="button" disabled>Use this agent</button>
+            <button id="acpTestVision" type="button" disabled>Test vision</button>
+            <button id="acpUse" type="button" disabled>Save agent</button>
           </div>
           <p id="acpStatus" class="status"></p>
         </section>
@@ -174,7 +184,6 @@
           <label>Model ID<input id="model" maxlength="256" autocomplete="off" placeholder="Enter model ID"></label>
         </div>
         <div class="row"><button id="fetchModels">Fetch models</button><button id="testModel">Test model</button><span id="providerStatus" class="status"></span></div>
-        <label id="keepAgentRow" class="check" hidden>Keep the installed agent for chat<input id="keepAgent" type="checkbox" checked></label>
         <div class="row save"><button id="saveProvider" class="primary">Save provider</button><span id="saveStatus" class="status"></span></div>
       </section>
       <section id="tab-voice" class="tab">

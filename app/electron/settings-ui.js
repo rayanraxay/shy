@@ -97,7 +97,7 @@ async function loadProviderState(keepModels = false) {
   $('apiKey').value = '';
   $('clearKey').checked = false;
   updateKeyState();
-  renderActiveAgent(data.agent, data.provider);
+  renderBrainChoices(data);
   return data;
 }
 
@@ -287,12 +287,12 @@ $('saveProvider').addEventListener('click', async () => {
     const profile = {
       name: $('providerName').value.trim() || 'Provider', providerId: $('provider').value, url, model,
       apiKey: $('apiKey').value, clearKey: $('clearKey').checked,
-      desktopOnly: !$('keepAgentRow').hidden && $('keepAgent').checked,
+      desktopOnly: true,
     };
     const result = await api.saveProvider(profile);
     if (result?.error) return setStatus('saveStatus', result.error, true);
     await loadProviderState(true);
-    setStatus('saveStatus', result?.notice || 'Provider saved.');
+    setStatus('saveStatus', result?.notice || 'Provider saved. Choose its role under Shy’s brain.');
   } catch (error) { setStatus('saveStatus', String(error), true); }
   finally { button.disabled = false; }
 });
@@ -303,14 +303,43 @@ let acpBusy = false;
 const agentPicker = $('acpAgent');
 const acpModel = $('acpModel');
 
-function renderActiveAgent(profile, provider) {
-  savedAgent = profile;
-  const active = provider === 'acp' && profile;
-  $('acpActive').textContent = active ? `${profile.name} · Active` : '';
-  $('keepAgentRow').hidden = !active;
-  $('keepAgent').checked = true;
+function renderBrainChoices(data) {
+  savedAgent = data.agent;
+  const primary = $('primaryBrain');
+  const fallback = $('fallbackBrain');
+  const options = [];
+  if (savedAgent) options.push([`${savedAgent.name} · Installed agent`, 'acp']);
+  if (data.profile) options.push([`${data.profile.name} · API provider`, 'custom']);
+  const existing = { claude: 'Claude', gemini: 'Gemini', local: 'Local API' }[data.provider];
+  if (existing) options.push([existing, data.provider]);
+  fillOptions(primary, options, 'Choose the primary brain');
+  primary.value = options.some(([, id]) => id === data.provider) ? data.provider : '';
+  primary.disabled = false;
+  function filterFallback(value) {
+    const choices = options.filter(([, id]) => id !== primary.value && ['custom', 'acp'].includes(id));
+    fillOptions(fallback, [['None', 'none'], ...choices]);
+    fallback.value = choices.some(([, id]) => id === value) ? value : 'none';
+    fallback.disabled = choices.length === 0;
+  }
+  filterFallback(data.fallbackProvider);
+  primary.onchange = () => filterFallback(fallback.value);
+  $('saveBrainChoices').disabled = false;
+  const role = data.provider === 'acp' ? 'Primary' : data.fallbackProvider === 'acp' ? 'Fallback' : 'Saved';
+  $('acpActive').textContent = savedAgent ? `${savedAgent.name} · ${role}` : '';
 }
 
+$('saveBrainChoices').addEventListener('click', async () => {
+  const button = $('saveBrainChoices');
+  button.disabled = true;
+  try {
+    const result = await api.saveBrainChoices({ primary: $('primaryBrain').value, fallback: $('fallbackBrain').value });
+    if (result.error) throw new Error(result.error);
+    const data = await api.read();
+    renderBrainChoices(data);
+    setStatus('brainChoicesStatus', result.active ? 'Brain choices applied.' : 'Saved; waiting for Shy’s model service.');
+  } catch (error) { setStatus('brainChoicesStatus', error.message, true); }
+  finally { button.disabled = false; }
+});
 function resetAgentModels() {
   const savedModel = savedAgent?.agentId === agentPicker.value ? savedAgent.model : '';
   fillOptions(acpModel, savedModel ? [[savedModel, savedModel]] : [], 'Agent default');
@@ -328,7 +357,7 @@ function refreshAgentButtons() {
   agentPicker.disabled = acpBusy || !Array.from(agentPicker.options).some(option => option.value && !option.disabled);
   $('acpModelPicker').disabled = acpBusy || noAgent || acpModel.options.length < 2;
   renderAgentModel();
-  for (const id of ['acpLoad', 'acpTest', 'acpUse']) $(id).disabled = acpBusy || noAgent;
+  for (const id of ['acpLoad', 'acpTest', 'acpTestVision', 'acpUse']) $(id).disabled = acpBusy || noAgent;
 }
 
 async function agentAction(message, run) {
@@ -380,11 +409,16 @@ $('acpTest').addEventListener('click', () => agentAction('Testing the agent…',
   if (result.error) throw new Error(result.error);
   setStatus('acpStatus', `Agent replied in ${(result.ms / 1000).toFixed(1)}s: ${result.reply}`);
 }));
-$('acpUse').addEventListener('click', () => agentAction('Saving…', async request => {
-  const result = await api.acpSave(request);
+$('acpTestVision').addEventListener('click', () => agentAction('Testing the model with a sample image…', async request => {
+  const result = await api.acpTest({ ...request, vision: true });
   if (result.error) throw new Error(result.error);
-  renderActiveAgent(result.profile, result.active ? 'acp' : '');
-  setStatus('acpStatus', result.active ? `${result.profile.name} is ready for chat.` : 'Saved. Shy’s model service hasn’t picked it up yet.');
+  setStatus('acpStatus', 'Vision test passed. This model read the sample image.');
+}));
+$('acpUse').addEventListener('click', () => agentAction('Saving…', async request => {
+  const result = await api.acpSave({ ...request, profileOnly: true });
+  if (result.error) throw new Error(result.error);
+  renderBrainChoices(await api.read());
+  setStatus('acpStatus', `${result.profile.name} saved. Choose its role under Shy’s brain.`);
 }));
 
 // ---- voice transcription models (Whisper, like Handy) ----

@@ -1,6 +1,6 @@
 // Shy Settings window: model providers, voice transcription models (Whisper, like Handy), voice & microphone,
 // and OpenSky behaviour.
-import { BrowserWindow, ipcMain, nativeTheme, safeStorage, shell } from 'electron';
+import { BrowserWindow, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -493,6 +493,7 @@ export function providerSettings(home, activate, hooks = {}) {
       profile: profile ? { name: profile.name, url: profile.url, model: profile.model, hasKey: Boolean(profile.apiKey) } : null,
       agent: readAcpProfile(home) ?? null,
       provider: prefs.provider,
+      fallbackProvider: prefs.fallbackProvider ?? 'none',
       voice: { speak: prefs.speak === true, muted: prefs.muted === true },
       islandBackground: ISLAND_BACKGROUNDS.includes(prefs.islandBackground) ? prefs.islandBackground : 'solid',
       motion: motionSettings(prefs.motion),
@@ -575,17 +576,40 @@ export function providerSettings(home, activate, hooks = {}) {
   });
   ipcMain.handle('settings:acp-test', async (event, request) => {
     if (!authorized(event)) return { error: 'Settings are unavailable.' };
-    try { return await acpTestPrompt(home, request); }
+    try {
+      if (!request?.vision) return await acpTestPrompt(home, request);
+      const colors = [['red', 0, 0, 255], ['green', 0, 255, 0], ['blue', 255, 0, 0]];
+      const [expected, blue, green, red] = colors[Math.floor(Math.random() * colors.length)];
+      const size = 128;
+      const bytes = Buffer.alloc(size * size * 4).fill(Buffer.from([blue, green, red, 255]));
+      const data = nativeImage.createFromBitmap(bytes, { width: size, height: size }).toPNG().toString('base64');
+      return await acpTestPrompt(home, request, 90_000, { expected, image: { mimeType: 'image/png', data } });
+    }
     catch (error) { return { error: error.message }; }
   });
   ipcMain.handle('settings:acp-save', async (event, request) => {
     if (!authorized(event)) return { error: 'Settings are unavailable.' };
     try {
       const profile = saveAcpProfile(home, request);
-      const active = await activate('acp') !== false;
+      const active = request?.profileOnly !== true && await activate('acp') !== false;
       return { profile, active };
     } catch (error) {
       return { error: error.code ? 'Could not save the agent selection.' : error.message };
+    }
+  });
+
+  ipcMain.handle('settings:brain-choices', async (event, input) => {
+    if (!authorized(event)) return { error: 'Settings are unavailable.' };
+    const { primary, fallback } = input ?? {};
+    const available = [hooks.getPrefs?.()?.provider];
+    if (savedProfile()) available.push('custom');
+    if (readAcpProfile(home)) available.push('acp');
+    if (!available.includes(primary) || !['claude', 'gemini', 'local', 'custom', 'acp'].includes(primary)) return { error: 'Save the provider or agent before choosing it as your primary brain.' };
+    if (fallback !== 'none' && (!['custom', 'acp'].includes(fallback) || fallback === primary || !available.includes(fallback))) return { error: 'Choose a different saved brain as the fallback.' };
+    try {
+      return { active: await hooks.setBrainChoices(primary, fallback) };
+    } catch {
+      return { error: 'Could not save the brain choices.' };
     }
   });
 

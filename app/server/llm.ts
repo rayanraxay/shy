@@ -21,6 +21,11 @@ export function localTextModel() {
 let current: Provider = (process.env.BOB_PROVIDER as Provider) || cfg.provider || 'claude';
 
 export const provider = () => current;
+let fallback: 'none' | 'custom' | 'acp' = 'none';
+export const fallbackProvider = () => fallback;
+export function setFallback(value: unknown) {
+  if (value === 'none' || value === 'custom' || value === 'acp') fallback = value;
+}
 /** The tray's Thinks with menu (POST /model). */
 export function setProvider(p: string) {
   if (p === 'claude' || p === 'gemini' || p === 'local' || p === 'custom' || (p === 'acp' && readAcpProfile(HOME))) current = p;

@@ -4534,8 +4534,8 @@ async function iu(text,voice=false,recordedAt,captureMode){
 
 function au(){
   Fl.show();
-  if(!su) Zl();
-  _u(!su);
+  if(su) finishVoiceInput();
+  else { Zl(); _u(true); }
 }
 var ou=$.querySelector('.micdot'),su=false,cu,uu,du=0,fu=0;
 function pu(e){if(e===`start`){if(uu)return;Fl.show();let e=Cc(e=>ou.style.setProperty(`--level`,e.toFixed(2)),!0);uu=e,fu=performance.now(),ou.hidden=!1,e.done.then(async t=>{t&&!e.cancelled&&await fetch(`/dictate`,{method:`POST`,body:t}).catch(()=>{})},()=>fetch(`/say`,{method:`POST`,body:JSON.stringify({text:`Allow the microphone for Bob the Notchling to dictate`,ms:4e3})}).catch(()=>{})).finally(()=>{uu===e&&(uu=void 0),du=performance.now(),ou.hidden=!su,ou.style.setProperty(`--level`,`0`)})}else uu&&(e===`cancel`&&(uu.cancelled=!0),uu.stop())}var mu=/^(?:[^\p{L}\p{N}]*|[^\p{L}\p{N}]*(?:\[.*\]|\(.*\)|thank(?:s| you)(?: (?:very|so) much| a lot)?(?: for watching)?|(?:thanks|thank you) for watching(?:[,!.]? *(?:please|and)? *(?:like and)? subscribe)?|please (?:like and )?subscribe(?: to my channel)?|like and subscribe|subscribe|you|ya|bye(?: bye)?|goodbye|see you(?: (?:soon|later|next time))?|music|applause|silence|blank audio|no speech|hmm+|uh+|um+|ah+|oh+)[^\p{L}\p{N}]*)$/iu,hu=0;
@@ -4552,9 +4552,12 @@ function playbackPausesMic(){
 }
 
 const waitForVoice=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let finishingVoiceSession;
 async function gu(){
   const session=++hu;
   const active=()=>su && session===hu && window.__bobVoiceEnabled!==false;
+  const maySubmit=()=>session===hu && window.__bobVoiceEnabled!==false
+    && (su || finishingVoiceSession===session);
   while(active()){
     while(active() && (playbackPausesMic() ||
       (Kl.busy && (!window.__shySystemEcho || window.__shyPlaybackUnavailable)))) await waitForVoice(180);
@@ -4581,7 +4584,7 @@ async function gu(){
     let result;
     try {
       const blob=await capture.done;
-      if(!active()) break;
+      if(!maySubmit()) break;
       if(!blob){
         if(capture.blockedByPlayback){
           window.__shyPlaybackUnavailable=true;
@@ -4594,7 +4597,7 @@ async function gu(){
       if(!Vl.hidden) Wl.placeholder='Transcribing…';
       result=await nu(blob,capture);
     } catch {
-      if(!active()) break;
+      if(!maySubmit()) break;
       Ul.textContent=tu();
       Zl();
       _u(false);
@@ -4610,7 +4613,7 @@ async function gu(){
         window.__shyPlaybackUI();
       }
     }
-    if(!active()) break;
+    if(!maySubmit()) break;
     if(result?.error){
       Ul.textContent=result.error;
       Zl();
@@ -4624,11 +4627,23 @@ async function gu(){
     if(!await iu(text,true,result.recordedAt,capture.mode)) await waitForVoice(250);
     // A desktop task can keep running while the user speaks a follow-up.
   }
+  if(finishingVoiceSession===session) finishingVoiceSession=undefined;
 }
 
-function _u(enabled){
+function finishVoiceInput(){
+  if(su) _u(false,true);
+}
+
+function _u(enabled,submit=false){
   enabled=Boolean(enabled);
-  if(enabled===su) return;
+  if(enabled===su){
+    if(!enabled && !submit && finishingVoiceSession!==undefined){
+      finishingVoiceSession=undefined;
+      hu++;
+      cu?.interrupt();
+    }
+    return;
+  }
   if(enabled && window.__bobVoiceEnabled===false){
     Zl();Ul.textContent='Voice input is off in Settings.';Ql(8000);return;
   }
@@ -4636,12 +4651,18 @@ function _u(enabled){
   ou.hidden=!enabled;
   document.body.classList.toggle('hands-free',enabled);
   if(enabled){
+    finishingVoiceSession=undefined;
     conversationClosed=false;
     Kl.stop();
     void gu();
   }else{
-    hu++;
-    cu?.interrupt();
+    if(submit && cu){
+      finishingVoiceSession=hu;
+      cu.stop();
+    }else{
+      hu++;
+      cu?.interrupt();
+    }
     document.body.classList.remove('listening');
     Vl.classList.remove('rec');
   }
@@ -4652,8 +4673,8 @@ function _u(enabled){
   })}).catch(()=>{});
 }
 
-ou.addEventListener('click',event=>{event.stopPropagation();_u(false)});
-const vu=()=>{Fl.show();_u(!su)};
+ou.addEventListener('click',event=>{event.stopPropagation();finishVoiceInput()});
+const vu=()=>{Fl.show();if(su) finishVoiceInput();else _u(true)};
 Vl.querySelector('.mic').addEventListener('click',au);
 for(const button of document.querySelectorAll('.follow-up')){
   button.addEventListener('click',event=>{

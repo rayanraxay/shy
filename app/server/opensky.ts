@@ -13,7 +13,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import readline from 'node:readline';
-import { readCustomProvider } from './custom-provider.ts';
+import { customEndpoint, readCustomProvider, type CustomProvider } from './custom-provider.ts';
+import type { AcpProfile } from './acp-agent.ts';
+import { desktopAgent } from './acp-desktop.ts';
 import { HOME } from './env.ts';
 import { readVoiceSettings, replyLanguageInstruction } from './voice-settings.ts';
 import { removeShyIntroduction } from './shy-actions.ts';
@@ -201,9 +203,15 @@ class SignatureProxy {
   private chatUrl: string;
   private modelsUrl: string;
   private apiKey: string;
+  private options: DesktopBrain;
+  private agent?: ReturnType<typeof desktopAgent>;
+  private agentError?: string;
+  signal?: AbortSignal;
 
-  constructor(url: string, apiKey: string) {
-    let base = url.trim();
+  constructor(options: DesktopBrain) {
+    this.options = options;
+    this.agent = options.agent ? desktopAgent(options.agent) : undefined;
+    let base = options.api?.url.trim() ?? '';
     if (base.endsWith('/chat/completions')) {
       this.chatUrl = base;
       base = base.slice(0, -'/chat/completions'.length);
@@ -212,7 +220,7 @@ class SignatureProxy {
       this.chatUrl = `${base}/chat/completions`;
     }
     this.modelsUrl = `${base.replace(/\/+$/, '')}/models`;
-    this.apiKey = apiKey;
+    this.apiKey = options.api?.apiKey ?? '';
   }
 
   start(): Promise<string> {
@@ -237,6 +245,7 @@ class SignatureProxy {
   }
 
   stop() {
+    this.agent?.close();
     try { this.server?.close(); } catch { /* already closed */ }
     this.server = null;
   }
@@ -247,9 +256,10 @@ class SignatureProxy {
     return headers;
   }
 
-  private async requestProvider(url: string, init: RequestInit, res: http.ServerResponse) {
+  private async requestProvider(url: string, init: RequestInit, res: http.ServerResponse, deferError = false) {
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(120_000) });
+      const deadline = AbortSignal.timeout(120_000);
+      return await fetch(url, { ...init, signal: this.signal ? AbortSignal.any([this.signal, deadline]) : deadline });
     } catch {
       const endpoint = new URL(url);
       const local = ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
@@ -258,7 +268,8 @@ class SignatureProxy {
         : local
           ? `Shy can’t reach the local model server at ${endpoint.host}. Start it or change the endpoint in Settings → Models.`
           : `Shy can’t reach ${endpoint.host}. Check the connection and endpoint in Settings → Models.`;
-      if (url === this.chatUrl) this.lastProviderIssue = message;
+      if (deferError || url === this.chatUrl) this.lastProviderIssue = message;
+      if (deferError) return;
       res.writeHead(502, { 'Content-Type': 'application/json' });
       res.end(wellFormedJSON({ error: { message, type:'provider_connection_error' } }));
     }
@@ -276,6 +287,10 @@ class SignatureProxy {
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = req.url ?? '';
     if (req.method === 'GET' && url.startsWith('/v1/models')) {
+      if (this.agent && !this.options.apiFirst) {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(wellFormedJSON({ data: [{ id: this.options.model }] }));
+        return;
+      }
       const upstream = await this.requestProvider(this.modelsUrl, { headers: this.headers() }, res);
       if (!upstream) return;
       let text = await upstream.text();
@@ -325,20 +340,53 @@ For screen guidance, inspect the current screenshot before picking positions. Sh
         }
       }
     }
-    if ((this.directTask || this.postActionScreen) && new URL(this.chatUrl).hostname === 'generativelanguage.googleapis.com'
+    if (this.options.api && (this.directTask || this.postActionScreen) && new URL(this.chatUrl).hostname === 'generativelanguage.googleapis.com'
         && /^(?:models\/)?(?:gemini-helium|gemini-3\.(?:1|5|6|8)-flash(?:-lite)?(?:-preview)?)$/.test(body?.model ?? '')
         && body.reasoning_effort == null && !body.extra_body?.google && !body.thinking_config) {
       body.reasoning_effort = 'low';
     }
-    const upstream = await this.requestProvider(this.chatUrl, {
+    const tryAgent = async () => {
+      try {
+        const message = await this.agent!.complete(body, this.signal);
+        if (this.signal?.aborted || res.destroyed) return true;
+        this.lastProviderIssue = undefined;
+        const finish_reason = 'tool_calls' in message ? 'tool_calls' : 'stop';
+        if (body.stream) {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          const delta = 'tool_calls' in message ? { ...message, tool_calls: message.tool_calls?.map(call => ({ index: 0, ...call })) } : message;
+          res.end(`data: ${wellFormedJSON({ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] })}\n\ndata: ${wellFormedJSON({ choices: [{ index: 0, delta: {}, finish_reason }] })}\n\ndata: [DONE]\n\n`);
+        } else {
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(wellFormedJSON({ choices: [{ index: 0, message: { role: 'assistant', ...message }, finish_reason }] }));
+        }
+        return true;
+      } catch (error) {
+        this.agentError = error instanceof Error ? error.message : 'The installed agent could not process the screen.';
+        return false;
+      }
+    };
+    if (this.agent && !this.options.apiFirst && await tryAgent()) return;
+    if (this.signal?.aborted) { res.end(); return; }
+    if (!this.options.api) {
+      this.lastProviderIssue = this.agentError;
+      res.writeHead(502, { 'Content-Type': 'application/json' }).end(wellFormedJSON({ error: { message: this.lastProviderIssue } }));
+      return;
+    }
+    body.model = this.options.api.model;
+    const canFailOver = Boolean(this.agent && this.options.apiFirst);
+    const upstream = await this.requestProvider(customEndpoint(this.options.api.url).href, {
       method: 'POST',
       headers: this.headers({ Accept: body?.stream ? 'text/event-stream' : 'application/json' }),
       body: wellFormedJSON(body),
-    }, res);
-    if (!upstream) return;
+    }, res, canFailOver);
+    if (!upstream) {
+      if (canFailOver && !this.signal?.aborted && await tryAgent()) return;
+      if (canFailOver) res.writeHead(502, { 'Content-Type': 'application/json' }).end(wellFormedJSON({ error: { message: this.lastProviderIssue } }));
+      return;
+    }
     const type = upstream.headers.get('content-type') ?? '';
     if (!upstream.ok) {
       const error = await upstream.text();
+      if (this.agent && this.options.apiFirst && !this.signal?.aborted && await tryAgent()) return;
       this.lastProviderIssue = providerIssue(upstream.status, error);
       res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
       res.end(wellFormedJSON({ error: { message: this.lastProviderIssue } }));
@@ -399,6 +447,8 @@ interface ReadyWaiter {
   resolve: () => void;
   reject: (error: Error) => void;
 }
+
+export type DesktopBrain = { model: string; api?: CustomProvider; agent?: AcpProfile; apiFirst?: boolean };
 
 class OpenSkyBridge {
   running = false;   // a task is running in the engine
@@ -469,14 +519,14 @@ class OpenSkyBridge {
     waiter?.reject(error);
   }
 
-  private async startEngine(): Promise<void> {
-    const custom = readCustomProvider(HOME);
+  private async startEngine(options?: DesktopBrain): Promise<void> {
+    const custom = options ?? readCustomProvider(HOME);
     if (!custom) throw new DesktopError('Choose a provider in Shy Settings → Models.');
     const enginePath = findEngine();
     if (!fs.existsSync(enginePath)) throw new DesktopError('Shy’s desktop controls are missing. Reinstall Shy to restore them.');
     this.stamp = configStamp();
 
-    this.proxy = new SignatureProxy(custom.url, custom.apiKey);
+    this.proxy = new SignatureProxy(options ?? { model: custom.model, api: custom as CustomProvider, apiFirst: true });
     const baseUrl = await this.proxy.start();
 
     const ready = new Promise<void>((resolve, reject) => {
@@ -545,17 +595,17 @@ class OpenSkyBridge {
     console.log('[opensky] engine ready with', custom.model);
   }
 
-  private async startIfNeeded(): Promise<void> {
+  private async startIfNeeded(options?: DesktopBrain): Promise<void> {
     if (this.starting) return this.starting;
     if (this.proc && this.proc.exitCode === null) return;
-    this.starting = this.startEngine().finally(() => { this.starting = null; });
+    this.starting = this.startEngine(options).finally(() => { this.starting = null; });
     return this.starting;
   }
 
-  async runTask(text: string, signal?: AbortSignal): Promise<void> {
+  async runTask(text: string, signal?: AbortSignal, options?: DesktopBrain): Promise<void> {
     const alive = this.proc && this.proc.exitCode === null;
-    if (alive && configStamp() !== this.stamp) this.dispose(); // provider or model changed in Bob settings
-    await this.startIfNeeded();
+    if (alive && (configStamp() !== this.stamp || (!this.running && (options?.agent || this.lastUsedAgent)))) this.dispose();
+    await this.startIfNeeded(options);
     if (signal?.aborted) return;
     this.taskText = text;
     if (this.proxy && (!this.running || /\bchess\b|شطرنج|शतरंज/iu.test(text))) {
@@ -566,6 +616,8 @@ class OpenSkyBridge {
         && /\b(?:play|move|start playing|make|khelo|chalo)\b|کھیلو|چال|खेलो|चाल/iu.test(text);
     }
     if (this.proxy) {
+      this.lastUsedAgent = Boolean(options?.agent) || (this.running && this.lastUsedAgent);
+      if (signal) this.proxy.signal = signal;
       this.proxy.directTask = isDirectDesktopTask(text);
       const action = this.proxy.directTask || this.proxy.chessMoveRequired
         || /^(?:(?:please|shy|(?:can|could|would) you)[, ]+)*(?:open|close|play|find and|launch|start|stop|pause|resume|send|delete|save|move|switch|upload|download|install|change|set|turn|create|draw|write)\b/i.test(text);
@@ -583,6 +635,7 @@ class OpenSkyBridge {
   stopTask() {
     if (this.running || this.asking) this.send('task.stop', { why: 'Stopped' });
   }
+  private lastUsedAgent = false;
 
   dispose() {
     const proc = this.proc;

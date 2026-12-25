@@ -102,6 +102,9 @@ const load = () => {
 // The ticks the server needs (Show under the notch, Nudges and alerts, Keep Mac awake): all on by default.
 const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake'];
 const prefs = { muted: true, speak: false, sessions: false, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
+if (prefs.fallbackProvider === undefined && prefs.provider === 'acp' && readCustomProvider(BOB_HOME)) {
+  prefs.fallbackProvider = 'custom';
+}
 function save() {
   fs.mkdirSync(BOB_HOME, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify(prefs));
@@ -167,6 +170,12 @@ let { enabled: cursorEnabled, size: cursorSize, clickEffect } = readCursorSettin
 let lastDesktopPoint;
 
 const openSettings = providerSettings(BOB_HOME, chooseProvider, {
+  setBrainChoices: async (primary, fallback) => {
+    prefs.provider = primary;
+    prefs.fallbackProvider = fallback;
+    save();
+    return sendProvider();
+  },
   onSpeechChange: sendSpeechProvider,
   getDataFolder: () => BOB_HOME,
   chooseDataFolder,
@@ -174,7 +183,8 @@ const openSettings = providerSettings(BOB_HOME, chooseProvider, {
   setTalkShortcut,
   windowIcon: windowIconPath,
   applyWindowIcon,
-  getPrefs: () => ({ provider: prefs.provider, speak: prefs.speak === true, muted: prefs.muted === true, islandBackground: prefs.islandBackground, motion: prefs.motion }),
+  getPrefs: () => ({ provider: prefs.provider, fallbackProvider: prefs.fallbackProvider,
+    speak: prefs.speak === true, muted: prefs.muted === true, islandBackground: prefs.islandBackground, motion: prefs.motion }),
   setMotion: motion => {
     const previous = prefs.motion;
     prefs.motion = motion;
@@ -565,7 +575,7 @@ function sendSettings(tries = 20) {
 /** Tray › Thinks with: tell the server (it may still be starting, so retry a few times). */
 function sendProvider(tries = 20) {
   const provider = prefs.provider;
-  return post('model', { provider }, AbortSignal.timeout(2500))
+  return post('model', { provider, fallback: prefs.fallbackProvider ?? 'none' }, AbortSignal.timeout(2500))
     .then(async response => {
       if (!response.ok) throw new Error('Model service unavailable.');
       return (await response.json()).provider === provider;
@@ -580,6 +590,7 @@ function chooseProvider(id) {
   if (id === 'custom' && !readCustomProvider(BOB_HOME)) return openSettings();
   if (id === 'acp' && !readAcpProfile(BOB_HOME)) return openSettings();
   prefs.provider = id;
+  if (prefs.fallbackProvider === id) prefs.fallbackProvider = 'none';
   save();
   return sendProvider();
 }

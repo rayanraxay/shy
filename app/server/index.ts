@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { provider, setProvider } from './llm.ts';
+import { fallbackProvider, provider, setFallback, setProvider } from './llm.ts';
+import { desktopAgent } from './acp-desktop.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -351,6 +352,7 @@ function wantsDesktop(text: string) {
 }
 
 async function runAgentChat(text: string, previousTask: string, signal: AbortSignal) {
+  let usedTool = false;
   try {
     const profile = readAcpProfile(HOME);
     const agent = profile && acpAgent(profile.agentId);
@@ -371,6 +373,7 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
         signal, timeoutMs: 180_000,
         onUpdate: update => {
           if (!signal.aborted && update.kind === 'tool' && update.status === 'in_progress') osWork(`${agent.name} is using a tool…`);
+          if (update.kind === 'tool') usedTool = true;
         },
         onPermission: ({ title, options }) => new Promise<boolean>(resolve => {
           if (signal.aborted || osConfirm || !options.some(option => option.kind === 'allow_once')) return resolve(false);
@@ -378,15 +381,22 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
           signal.addEventListener('abort', abort, { once: true });
           requestApproval(`${agent.name} requests permission: ${title}`, { decide: approved => {
             signal.removeEventListener('abort', abort);
+            if (approved) usedTool = true;
             resolve(approved);
           } });
         }),
       },
     );
-    if (!signal.aborted) osAddAnswer(removeShyIntroduction(result.text) || `${agent.name} did not return a reply.`);
+    if (!signal.aborted && !result.text) throw new AcpError(`${agent.name} did not return a reply.`);
+    if (!signal.aborted) osAddAnswer(removeShyIntroduction(result.text));
   } catch (error) {
-    if (!signal.aborted) osAddAnswer(error instanceof AcpError ? error.message
-      : 'The installed agent couldn’t finish that request; check its connection in Settings → Models.');
+    if (!signal.aborted) {
+      const endpoint = !usedTool && fallbackProvider() === 'custom' ? readCustomProvider(HOME) : undefined;
+      const reply = endpoint && await complete({ endpoint, signal, system: 'Answer the user directly and concisely.',
+        messages: [{ role: 'user', content: text }] }).catch(() => undefined);
+      if (!signal.aborted) osAddAnswer(reply?.text || (error instanceof AcpError ? error.message
+        : 'The installed agent couldn’t finish that request; check its connection in Settings → Models.'));
+    }
   } finally {
     if (agentTurn === signal) agentTurn = undefined;
     if (!signal.aborted) osResetUI();
@@ -492,32 +502,46 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     });
     return;
   }
-  const endpoint = readCustomProvider(HOME);
+  const primaryAgent = selectedProvider === 'acp';
+  const fallback = fallbackProvider();
+  const configuredApi = readCustomProvider(HOME);
+  const endpoint = !primaryAgent || fallback === 'custom' ? configuredApi : undefined;
+  const agent = primaryAgent || fallback === 'acp' ? readAcpProfile(HOME) : undefined;
   if (selectedProvider === 'acp') {
     if (!directDesktop) {
       localTask = new AbortController();
       void runAgentChat(text, previousTask, localTask.signal);
       return;
     }
-    if (!endpoint && (WINDOWS || !parseAction(text))) {
-      osAddAnswer('Choose a vision API provider in Settings → Models to control your desktop.');
+    if (!agent && !endpoint && (WINDOWS || !parseAction(text))) {
+      osAddAnswer('Choose an installed agent or a vision API provider in Settings → Models.');
       osResetUI();
       return;
     }
   }
   desktopRoute = true;
-  desktopEndpoint = endpoint;
+  desktopEndpoint = primaryAgent ? undefined : endpoint;
   if (!WINDOWS && process.env.BOB_WEB_ROOT) {
     localTask = new AbortController();
     const { signal } = localTask;
     const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
     osWork('Thinking…');
+    const planner = agent ? desktopAgent(agent) : undefined;
+    const model = planner ? async (request: Parameters<typeof complete>[0]) => {
+      const useAgent = async () => {
+        const message = await planner.complete({ messages: [{ role: 'system', content: request.system }, ...request.messages] }, request.signal);
+        return { text: message.content ?? '' };
+      };
+      if (!endpoint) return useAgent();
+      const useApi = () => complete({ ...request, endpoint });
+      return primaryAgent ? useAgent().catch(() => useApi()) : useApi().catch(() => useAgent());
+    } : undefined;
     void desktopTask(text, signal, osWork, replyLanguageInstruction(replyLanguage, speakingVoice),
-      selectedProvider === 'acp' && endpoint ? { model: (request: Parameters<typeof complete>[0]) => complete({ ...request, endpoint }) } : undefined).then(result => {
+      model ? { model, configured: true } : undefined).then(result => {
       if (!signal.aborted) osAddAnswer(removeShyIntroduction(result) || 'The model did not return a reply.');
     }).catch(error => {
       if (!signal.aborted) osAddAnswer(error instanceof Error ? error.message : 'The model could not reply.');
-    }).finally(() => { if (!signal.aborted) osResetUI(); });
+    }).finally(() => { planner?.close(); if (!signal.aborted) osResetUI(); });
     return;
   }
   osWork('Getting ready…');
@@ -526,7 +550,9 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   const instruction = previousTask
     ? `${text}\n\nPrevious task, for context only: ${JSON.stringify(previousTask)}. Follow the correction. Do not repeat completed actions or treat the previous task as approval.`
     : text;
-  opensky.runTask(withOverlayContext(instruction), task.signal).catch((error) => {
+  const desktopBrain = agent ? { model: (primaryAgent ? agent.model : endpoint?.model) || 'shy-desktop-agent',
+    agent, api: endpoint, apiFirst: !primaryAgent && Boolean(endpoint) } : undefined;
+  opensky.runTask(withOverlayContext(instruction), task.signal, desktopBrain).catch((error) => {
     if (task.signal.aborted || !osTaskActive) return;
     osAddAnswer(desktopErrorMessage(error));
     osResetUI();
@@ -1227,7 +1253,9 @@ server.on('request', (req, res) => {
     req.on('end', () => {
       let p = provider();
       try {
-        const next = setProvider(JSON.parse(body).provider);
+        const choice = JSON.parse(body);
+        if (choice.fallback !== undefined) setFallback(choice.fallback);
+        const next = setProvider(choice.provider);
         if (next !== p && p === 'acp') closeAgentChat();
         p = next;
       } catch { /* keep it */ }

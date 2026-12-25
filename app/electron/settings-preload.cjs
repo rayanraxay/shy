@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('bobSettings', {
   acpModels: (request) => ipcRenderer.invoke('settings:acp-models', request),
   acpTest: (request) => ipcRenderer.invoke('settings:acp-test', request),
   acpSave: (request) => ipcRenderer.invoke('settings:acp-save', request),
+  saveBrainChoices: (request) => ipcRenderer.invoke('settings:brain-choices', request),
   voiceSet: (patch) => ipcRenderer.invoke('settings:voice-set', patch),
   voiceConfigGet: () => ipcRenderer.invoke('settings:voice-config-get'),
   voiceConfigSave: (config) => ipcRenderer.invoke('settings:voice-config-save', config),

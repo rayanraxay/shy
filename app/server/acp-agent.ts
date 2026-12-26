@@ -688,7 +688,7 @@ export class AcpSession {
       init = await this.request('initialize', {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: 'Shy', version: '0.0.7' },
+        clientInfo: { name: 'Shy', version: '0.0.8' },
       }, 30_000);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);

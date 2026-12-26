@@ -14,7 +14,6 @@ import { watchAgents } from './agents.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
 import { macCommand, runMac } from './mac.ts';
 import { act, answer, ask, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
-import { tidy } from './dictate.ts';
 import { cloneReady, setSpeechProvider, speakClone, speechProvider, startCloneVoice, transcribe, VoiceError } from './voice.ts';
 import { EMPTY_PROMPTS, cleanWithGroq, type GroqCleanup, type VoicePrompts } from './groq-speech.ts';
 import { complete, localTextModel } from './llm.ts';
@@ -623,7 +622,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
     const language = replyLanguage === 'auto' ? (/\p{Script=Arabic}/u.test(text) ? 'urdu'
       : /\p{Script=Devanagari}/u.test(text) ? 'hindi' : looksLikeRomanUrdu(text) ? 'roman-urdu' : 'auto') : replyLanguage;
-    prepareSearch(query, text, signal).then(terms =>
+    (voice ? Promise.resolve(query) : prepareSearch(query, text, signal)).then(terms =>
       searchWeb(terms, signal, replyLanguageInstruction(language, speakingVoice)).catch(() => 'Web search is unavailable right now. Please try again.')
     ).catch(() => 'I couldn’t turn that into an English search. Try giving me the search terms in English.').then(answer => {
       if (signal.aborted) return;
@@ -879,6 +878,7 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
       text = String(message.text ?? '').trim().slice(0, 4000).toWellFormed();
     } catch { /* empty: rejected below */ }
     if (!text) return res.writeHead(400).end();
+    const taskText = voice ? text : normalizeSpeech(text) || text;
     // A task is already running: "yes"/"no" answers a pending confirmation, anything else steers the task.
     if (osTaskActive) {
       res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
@@ -906,14 +906,14 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
         opensky.stopTask();
         if (opensky.running || opensky.asking) opensky.dispose();
         osResetUI();
-        osBeginTask(normalizeSpeech(text) || text, voice, previous, wasDesktop);
+        osBeginTask(taskText, voice, previous, wasDesktop);
         return;
       }
       if (localTask) {
         const wasDesktop = desktopRoute;
         const previous = wasDesktop ? osTaskTitle : '';
         osResetUI();
-        osBeginTask(normalizeSpeech(text) || text, voice, previous, wasDesktop);
+        osBeginTask(taskText, voice, previous, wasDesktop);
         return;
       }
       osWork('Updating the task…');
@@ -927,7 +927,7 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
     if (opensky.running || opensky.asking) opensky.dispose();
     if (isBusy()) return res.writeHead(409).end();
     res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
-    osBeginTask(normalizeSpeech(text) || text, voice);
+    osBeginTask(taskText, voice);
   });
 }
 
@@ -951,16 +951,15 @@ function handleEvent(req: http.IncomingMessage, res: http.ServerResponse) {
 
 // Hold Fn: the page records while the key is down; on release it sends the audio to /dictate.
 // The app in front when you pressed it is where the text goes. A quick tap (under 0.3 s) is nothing.
-let dictateApp = '', fnAt = 0;
-watchFn(async (what) => {
+let fnAt = 0;
+watchFn((what) => {
   if (what === 'down') {
     fnAt = Date.now();
     broadcast({ dictate: 'start' });
-    dictateApp = (await act<{ app: string }>('target').catch(() => ({ app: '' }))).app;
   } else broadcast({ dictate: what === 'up' && Date.now() - fnAt > 300 ? 'stop' : 'cancel' });
 });
 
-/** POST /dictate (body: 16 kHz mono WAV): transcribe, tidy for the front app, paste. -> {"text": "..."}. */
+/** POST /dictate (body: 16 kHz mono WAV): transcribe and paste the recognized words. */
 function handleDictate(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!MAC) return res.writeHead(501, { 'Content-Type': 'application/json' })
     .end(JSON.stringify({ error: 'Use Win+H to dictate into Windows apps.' }));
@@ -973,7 +972,8 @@ function handleDictate(req: http.IncomingMessage, res: http.ServerResponse) {
     try {
       holdCursor('dictate', true);
       sayAtCursor('Writing…', 0);
-      const text = await tidy(await transcribe(Buffer.concat(chunks)), dictateApp);
+      const { inputLanguage } = readVoiceSettings(HOME);
+      const text = await transcribe(Buffer.concat(chunks), speechProvider(), undefined, true, inputLanguage);
       if (text) await act('paste', { text });
       sayAtCursor(text ? '' : "I didn't catch that", text ? 1 : 2000);
       holdCursor('dictate', false, text ? 300 : 2000);

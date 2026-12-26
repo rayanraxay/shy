@@ -28,9 +28,11 @@ export function modelPath(): string | undefined {
   return userModel ? path.join(MODELS, userModel) : WINDOWS && fs.existsSync(BUNDLED) ? BUNDLED : undefined;
 }
 
-/** Whisper's stdout -> one line of what you said; noise markers like [BLANK_AUDIO] or (wind) become ''. */
+/** Strip recognizer noise tags while preserving spoken words and punctuation. */
 export function cleanTranscript(out: string): string {
-  return out.toWellFormed().replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  return out.toWellFormed()
+    .replace(/\[(?:blank_audio|silence|music|applause|inaudible|no speech)\]|\((?:wind|silence|music|applause|inaudible|no speech)\)/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
 }
 
 /** Words Whisper's small models invent on silence / breathing / background noise. */
@@ -66,6 +68,7 @@ export async function transcribe(wav: Buffer, provider = speech, allowed = () =>
   const prompt = language === 'ur' ? `خاص نام: ${terms}۔` : language === 'en'
     ? (vocabulary ? `Vocabulary: ${terms}, ${VOCAB.join(', ')}.` : hint())
     : vocabulary ? terms : '';
+  const verbatimPrompt = `Verbatim transcript in the original spoken language. Keep mixed-language words as spoken; do not translate or rewrite. ${prompt}`;
   if (provider.groq) {
     const cloud = { ...provider.groq, language: cloudLanguage };
     const attempts = cloud.customOnly ? [cloud.custom] : [cloud.primary, ...(cloud.custom ? [cloud.custom] : [])];
@@ -73,7 +76,7 @@ export async function transcribe(wav: Buffer, provider = speech, allowed = () =>
       if (!canTranscribe()) return '';
       if (!endpoint && (cloud.customOnly || !cloud.apiKey)) continue;
       try {
-        const text = cleanTranscript(await transcribeWithGroq(wav, cloud, prompt.slice(0, 400), signal, endpoint, voiceCommand));
+        const text = cleanTranscript(await transcribeWithGroq(wav, cloud, verbatimPrompt.slice(0, 400), signal, endpoint, voiceCommand));
         return canTranscribe() && !isHallucination(text) ? text : '';
       } catch { /* try the next configured provider, then the selected local model */ }
     }

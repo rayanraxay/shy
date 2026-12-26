@@ -56,17 +56,18 @@ const VOCAB = ['Shy', 'rayanraxay', 'Chrome', 'Edge', 'Firefox', 'browser tab', 
   'GitHub', 'YouTube', 'overlay', 'arrow', 'circle', ...(settings.vocabulary ?? [])];
 export const hint = () => `Vocabulary: ${VOCAB.join(', ')}.`;
 
-export async function transcribe(wav: Buffer, provider = speech, allowed = () => true, voiceCommand = false): Promise<string> {
+export async function transcribe(wav: Buffer, provider = speech, allowed = () => true, voiceCommand = false, inputLanguage = ''): Promise<string> {
   const { signal } = provider.controller;
   const canTranscribe = () => !signal.aborted && allowed();
   const vocabulary = provider.prompts.vocabulary.split(/\r?\n/).map(term => term.trim()).filter(Boolean).join(', ');
-  const language = provider.groq?.language || (WINDOWS ? 'auto' : settings.language || 'auto');
+  const cloudLanguage = inputLanguage || provider.groq?.language || '';
+  const language = cloudLanguage || (WINDOWS ? 'auto' : settings.language || 'auto');
   const terms = vocabulary ? `${vocabulary.slice(0, 240)}, Shy, rayanraxay` : 'Shy, rayanraxay';
   const prompt = language === 'ur' ? `خاص نام: ${terms}۔` : language === 'en'
     ? (vocabulary ? `Vocabulary: ${terms}, ${VOCAB.join(', ')}.` : hint())
     : vocabulary ? terms : '';
   if (provider.groq) {
-    const cloud = provider.groq;
+    const cloud = { ...provider.groq, language: cloudLanguage };
     const attempts = cloud.customOnly ? [cloud.custom] : [cloud.primary, ...(cloud.custom ? [cloud.custom] : [])];
     for (const endpoint of attempts) {
       if (!canTranscribe()) return '';

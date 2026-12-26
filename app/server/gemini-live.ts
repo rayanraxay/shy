@@ -8,7 +8,8 @@ export function isGeminiLive(url: string, model: string) {
     geminiLiveModels.includes(model.replace(/^models\//, ''));
 }
 
-export function geminiLiveReply(key: string, model: string, system: string, text: string, signal?: AbortSignal, image?: string): Promise<string> {
+export function geminiLiveReply(key: string, model: string, system: string, text: string, signal?: AbortSignal, image?: string,
+  onText?: (chunk: string) => void): Promise<string> {
   if (!key) return Promise.reject(new Error('Enter your Gemini API key in Settings → Models.'));
   const deadline = AbortSignal.any([AbortSignal.timeout(45_000), ...(signal ? [signal] : [])]);
   deadline.throwIfAborted();
@@ -48,7 +49,12 @@ export function geminiLiveReply(key: string, model: string, system: string, text
         }
         if (packet.goAway || packet.error) return finish(new Error('Gemini Live could not complete the turn.'));
         const content = packet.serverContent;
-        if (typeof content?.outputTranscription?.text === 'string') reply += content.outputTranscription.text;
+        const chunk = content?.outputTranscription?.text;
+        if (typeof chunk === 'string' && chunk) {
+          const visible = reply ? chunk : chunk.trimStart();
+          reply += visible;
+          if (visible) onText?.(visible);
+        }
         if (content?.turnComplete && content.interactionStatus !== 'IN_PROGRESS') {
           finish(reply.trim() ? undefined : new Error('Gemini Live did not return a transcript.'));
         }

@@ -1154,6 +1154,7 @@ function renderVoiceCfg() {
   $('requireWakeWord').checked = voiceCfg.requireWakeWord === true;
   $('allowPlaybackCommands').checked = voiceCfg.allowPlaybackCommands;
   $('replyLanguage').value = voiceCfg.replyLanguage;
+  $('inputLanguage').value = voiceCfg.inputLanguage ?? '';
   $('speakingVoice').value = voiceCfg.speakingVoice;
   $('voicePickerText').textContent = $('speakingVoice').selectedOptions[0]?.textContent ?? 'Automatic · male voice';
   $('languagePickerText').textContent = $('replyLanguage').selectedOptions[0]?.textContent ?? 'Auto · English fallback';
@@ -1196,6 +1197,7 @@ async function loadVoiceCfg() {
       micLabel: typeof config?.micLabel === 'string' ? config.micLabel : '',
       allowPlaybackCommands: config?.allowPlaybackCommands === true,
       replyLanguage: config?.replyLanguage ?? 'auto',
+      inputLanguage: config?.inputLanguage ?? '',
       speakingVoice: config?.speakingVoice ?? 'auto',
       requireWakeWord: config?.requireWakeWord === true,
     };
@@ -1211,6 +1213,7 @@ async function saveVoiceCfg(message) {
     allowPlaybackCommands: $('allowPlaybackCommands').checked,
     requireWakeWord: $('requireWakeWord').checked,
     replyLanguage: $('replyLanguage').value,
+    inputLanguage: $('inputLanguage').value,
     speakingVoice: $('speakingVoice').value,
   };
   renderVoiceCfg();
@@ -1253,7 +1256,7 @@ $('voiceWait').addEventListener('input', renderVoiceWait);
 $('voiceWait').addEventListener('change', () => saveVoiceCfg(
   `Saved — Shy waits ${Number($('voiceWait').value).toFixed(1)}s of silence after you speak.`,
 ));
-for (const field of ['replyLanguage','speakingVoice']) {
+for (const field of ['inputLanguage','replyLanguage','speakingVoice']) {
   $(field).addEventListener('change', async () => {
     if (!await saveVoiceCfg('Saved for the next reply.')) await loadVoiceCfg();
   });

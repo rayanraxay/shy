@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { readCustomProvider, saveCustomProvider } from '../server/custom-provider.ts';
 import { acpListModels, acpTestPrompt, discoverAcpAgents, readAcpProfile, saveAcpProfile } from '../server/acp-agent.ts';
 import { geminiLiveModels, geminiLiveReply, isGeminiLive } from '../server/gemini-live.ts';
-import { readVoiceSettings, REPLY_LANGUAGES, saveVoiceSettings, SPEAKING_VOICES, speechPlan, voiceCatalog } from '../server/voice-settings.ts';
+import { readVoiceSettings, INPUT_LANGUAGES, REPLY_LANGUAGES, saveVoiceSettings, SPEAKING_VOICES, speechPlan, voiceCatalog } from '../server/voice-settings.ts';
 import { EMPTY_PROMPTS, DEFAULT_CLEANUP_PROMPT, DEFAULT_CONTEXT_PROMPT, GROQ_SPEECH_MODELS, GROQ_CLEANUP_MODEL, GROQ_CLEANUP_MODELS, GROQ_VISION_MODEL, OPENAI_TRANSCRIPTION_MODEL, OPENAI_TRANSCRIPTION_URL, listGroqModels, listTranscriptionModels, voiceEndpoint } from '../server/groq-speech.ts';
 
 const speechFile = home => path.join(home, 'speech-provider.json');
@@ -728,6 +728,7 @@ export function providerSettings(home, activate, hooks = {}) {
         if ('enabled' in patch) config.enabled = Boolean(patch.enabled);
         if (typeof patch.allowPlaybackCommands === 'boolean') config.allowPlaybackCommands = patch.allowPlaybackCommands;
         if (typeof patch.requireWakeWord === 'boolean') config.requireWakeWord = patch.requireWakeWord;
+        if (INPUT_LANGUAGES.includes(patch.inputLanguage)) config.inputLanguage = patch.inputLanguage;
         if (REPLY_LANGUAGES.includes(patch.replyLanguage)) config.replyLanguage = patch.replyLanguage;
         if (SPEAKING_VOICES.includes(patch.speakingVoice)) config.speakingVoice = patch.speakingVoice;
         if (Number.isFinite(Number(patch.waitMs))) config.waitMs = Math.min(6000, Math.max(400, Math.round(Number(patch.waitMs))));

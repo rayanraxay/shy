@@ -6,6 +6,7 @@ export const voiceCatalog: { id: string; locale: string; gender: string }[] =
   JSON.parse(fs.readFileSync(new URL('./voice-catalog.json', import.meta.url), 'utf8'));
 export const voiceLocales = [...new Set(voiceCatalog.map(voice => voice.locale))];
 export const REPLY_LANGUAGES = ['auto', 'english', 'roman-urdu', 'urdu', 'hindi', ...voiceLocales];
+export const INPUT_LANGUAGES = ['', 'ur', 'en', 'hi'];
 export const SPEAKING_VOICES = ['auto', ...voiceCatalog.map(voice => voice.id)];
 type ReplyLanguage = string;
 type SpeakingVoice = string;
@@ -84,7 +85,7 @@ export function requestedVoice(input: string, current: ReplyLanguage) {
 export function readVoiceSettings(home: string) {
   const config = {
     enabled: true, waitMs: 1600, micLabel: '', allowPlaybackCommands: false,
-    replyLanguage: 'auto' as ReplyLanguage, speakingVoice: 'auto' as SpeakingVoice, requireWakeWord: false,
+    inputLanguage: '', replyLanguage: 'auto' as ReplyLanguage, speakingVoice: 'auto' as SpeakingVoice, requireWakeWord: false,
   };
   try {
     const stored = JSON.parse(fs.readFileSync(path.join(home, 'voice-settings.json'), 'utf8'));
@@ -93,6 +94,7 @@ export function readVoiceSettings(home: string) {
     if (typeof stored.micLabel === 'string') config.micLabel = stored.micLabel.slice(0, 300);
     config.allowPlaybackCommands = stored.allowPlaybackCommands === true;
     config.requireWakeWord = stored.requireWakeWord === true;
+    if (INPUT_LANGUAGES.includes(stored.inputLanguage)) config.inputLanguage = stored.inputLanguage;
     if (REPLY_LANGUAGES.includes(stored.replyLanguage)) config.replyLanguage = stored.replyLanguage;
     if (SPEAKING_VOICES.includes(stored.speakingVoice)) config.speakingVoice = stored.speakingVoice;
   } catch { /* defaults */ }

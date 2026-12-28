@@ -465,6 +465,10 @@ class OpenSkyBridge {
   private stamp = '';
   private brainKey = '';
 
+  get ready() {
+    return Boolean(this.proc && this.proc.exitCode === null && !this.readyWait);
+  }
+
   on(listener: (event: OpenSkyEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -528,7 +532,7 @@ class OpenSkyBridge {
     const enginePath = findEngine();
     if (!fs.existsSync(enginePath)) throw new DesktopError('Shy’s desktop controls are missing. Reinstall Shy to restore them.');
     this.stamp = configStamp();
-    this.brainKey = JSON.stringify([options?.model, options?.agent?.agentId, options?.agent?.model, options?.apiFirst]);
+    this.brainKey = JSON.stringify([options?.model, options?.agent, options?.apiFirst]);
 
     const engineBrain = options ?? { model: custom?.model ?? 'shy-desktop', api: custom as CustomProvider | undefined, apiFirst: true };
     this.proxy = new SignatureProxy(engineBrain);
@@ -615,7 +619,7 @@ class OpenSkyBridge {
   }
 
   async warmUp(options?: DesktopBrain): Promise<void> {
-    const key = JSON.stringify([options?.model, options?.agent?.agentId, options?.agent?.model, options?.apiFirst]);
+    const key = JSON.stringify([options?.model, options?.agent, options?.apiFirst]);
     if (this.starting) await this.starting;
     const alive = this.proc && this.proc.exitCode === null;
     if (alive && !this.running && (configStamp() !== this.stamp || key !== this.brainKey)) this.dispose();

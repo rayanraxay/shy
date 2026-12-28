@@ -1,6 +1,6 @@
 // Shy Settings window: model providers, voice transcription models (Whisper, like Handy), voice & microphone,
 // and OpenSky behaviour.
-import { BrowserWindow, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
+import { BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -569,7 +569,16 @@ export function providerSettings(home, activate, hooks = {}) {
   ipcMain.handle('settings:acp-agents', async (event, probe) => {
     if (!authorized(event)) return { error: 'Settings are unavailable.' };
     const agents = await discoverAcpAgents(probe === true);
-    return { agents: agents.filter(agent => agent.installed).map(({ id, name, available, version }) => ({ id, name, available, version })) };
+    return { agents: agents.filter(agent => agent.installed || ['opencode', 'command-code'].includes(agent.id) ||
+      readAcpProfile(home)?.agentId === agent.id).map(({ id, name, available, version }) => ({ id, name, available, version })) };
+  });
+  ipcMain.handle('settings:acp-executable', async event => {
+    if (!authorized(event)) return {};
+    const result = await dialog.showOpenDialog(window, {
+      title: 'Choose your ACP agent executable', properties: ['openFile'],
+      ...(process.platform === 'win32' ? { filters: [{ name: 'Windows executables', extensions: ['exe', 'cmd', 'bat'] }] } : {}),
+    });
+    return { executable: result.canceled ? '' : result.filePaths[0] };
   });
   ipcMain.handle('settings:acp-models', async (event, request) => {
     if (!authorized(event)) return { error: 'Settings are unavailable.' };

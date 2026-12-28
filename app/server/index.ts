@@ -27,7 +27,7 @@ import { needsEnglishSearch, searchQuery, searchWeb } from './web-search.ts';
 import { drawingRequest, composeDrawing } from './drawing.ts';
 import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, waitForOverlayDrawing, withOverlayContext } from './overlay-memory.ts';
 import { agentEnvironment, HOME } from './env.ts';
-import { acpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
+import { configuredAcpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
 import { readCustomProvider, type CustomProvider } from './custom-provider.ts';
 
 const HOST = '127.0.0.1';
@@ -125,6 +125,7 @@ function osAppend(text: string) {
 /** Live "what Bob is doing next" line for the island's work row (with Stop button). */
 function osWork(doing: string) {
   broadcast({ session: 'hands', work: { task: osTaskTitle || 'Working on your task', step: osStep, doing } });
+  if (desktopRoute) broadcastCursor({ op: 'activity', text: doing });
 }
 
 /** Turn OpenSky's tool-call text into a short plain-English progress line. */
@@ -262,6 +263,7 @@ function osResetUI(rememberReply = true) {
   osStep = 0;
   osTaskTitle = '';
   broadcast({ session: 'hands', work: null });
+  broadcastCursor({ op: 'activity', text: '' });
   if (osHasGuides) broadcastCursor({ op: 'clearGuides', drawing: osDrawing });
   osHasGuides = false;
   osHasDrawing = false;
@@ -425,12 +427,13 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
   let usedTool = false;
   try {
     const profile = readAcpProfile(HOME);
-    const agent = profile && acpAgent(profile.agentId);
+    const agent = profile && configuredAcpAgent(profile.agentId, profile.executable);
     if (!profile || !agent) {
       osAddAnswer('Choose an installed agent in Settings → Models.');
       return;
     }
-    if (agentTurn?.aborted || !agentChat?.alive || agentChat.agent.id !== profile.agentId || agentChat.model !== profile.model) {
+    if (agentTurn?.aborted || !agentChat?.alive || agentChat.agent.id !== profile.agentId ||
+        agentChat.agent.command !== agent.command || agentChat.model !== profile.model) {
       closeAgentChat();
       agentChat = new AcpSession(agent, { model: profile.model, cwd: acpWorkspace(HOME), env: agentEnvironment() });
     }
@@ -726,6 +729,9 @@ function osAnswerConfirm(id: string, approved: boolean): boolean {
 }
 
 function onOpenSkyEvent(ev: Record<string, any>) {
+  if (ev.type === 'ready' || ev.type === 'engine-exit' || ev.type === 'desktop-starting') {
+    broadcastCursor({ op: 'connection', connected: opensky.ready });
+  }
   if (!osTaskActive || localTask) return;
   switch (ev.type) {
     case 'desktop-starting':
@@ -1332,6 +1338,7 @@ function handlePcAudio(res: http.ServerResponse) {
 function handleDesktopStream(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.write('retry: 1000\n\n');
+  if (WINDOWS) res.write(`data: ${JSON.stringify({ cursor: { op: 'connection', connected: opensky.ready } })}\n\n`);
   cursorClients.add(res);
   req.on('close', () => cursorClients.delete(res));
 }

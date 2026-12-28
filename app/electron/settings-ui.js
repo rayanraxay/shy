@@ -307,6 +307,7 @@ let acpDetected = false;
 let acpBusy = false;
 const agentPicker = $('acpAgent');
 const acpModel = $('acpModel');
+let agentExecutable = '';
 
 function renderBrainChoices(data) {
   savedAgent = data.agent;
@@ -374,6 +375,7 @@ $('saveBrainChoices').addEventListener('click', async () => {
   finally { button.disabled = false; }
 });
 function resetAgentModels() {
+  agentExecutable = savedAgent?.agentId === agentPicker.value ? savedAgent.executable ?? '' : '';
   const savedModel = savedAgent?.agentId === agentPicker.value ? savedAgent.model : '';
   fillOptions(acpModel, savedModel ? [[savedModel, savedModel]] : [], 'Agent default');
   acpModel.value = savedModel;
@@ -386,6 +388,9 @@ function renderAgentModel() {
 
 function refreshAgentButtons() {
   const noAgent = !agentPicker.value;
+  $('acpBrowse').disabled = acpBusy || noAgent;
+  $('acpResetPath').disabled = acpBusy || !agentExecutable;
+  $('acpPath').textContent = agentExecutable || 'Using the executable on PATH.';
   $('acpDetect').disabled = acpBusy;
   agentPicker.disabled = acpBusy || !Array.from(agentPicker.options).some(option => option.value && !option.disabled);
   $('acpModelPicker').disabled = acpBusy || noAgent || acpModel.options.length < 2;
@@ -398,7 +403,7 @@ async function agentAction(message, run) {
   acpBusy = true;
   refreshAgentButtons();
   setStatus('acpStatus', message);
-  try { await run({ agentId: agentPicker.value, model: acpModel.value }); }
+  try { await run({ agentId: agentPicker.value, model: acpModel.value, executable: agentExecutable }); }
   catch (error) { setStatus('acpStatus', error.message, true); }
   finally { acpBusy = false; refreshAgentButtons(); }
 }
@@ -412,10 +417,11 @@ function detectAgents() {
       available.length ? 'Choose an agent' : 'No working agents found');
     for (const agent of result.agents.filter(agent => !agent.available)) {
       const option = new Option(`${agent.name} · could not start`, agent.id);
-      option.disabled = true;
+      option.disabled = false;
       agentPicker.append(option);
     }
-    agentPicker.value = [agentId, savedAgent?.agentId, available[0]?.id].find(id => available.some(agent => agent.id === id)) ?? '';
+    agentPicker.value = [agentId, savedAgent?.agentId, available[0]?.id, result.agents[0]?.id]
+      .find(id => result.agents.some(agent => agent.id === id)) ?? '';
     if (agentId !== agentPicker.value || !acpDetected) resetAgentModels();
     acpDetected = true;
     setStatus('acpStatus', available.length ? '' : 'Install an ACP-compatible CLI, then detect agents again.');
@@ -429,6 +435,20 @@ agentPicker.addEventListener('change', () => {
 });
 acpModel.addEventListener('change', renderAgentModel);
 $('acpDetect').addEventListener('click', detectAgents);
+$('acpBrowse').addEventListener('click', () => agentAction('Choose the agent executable…', async () => {
+  const { executable } = await api.acpExecutable();
+  if (executable) {
+    agentExecutable = executable;
+    fillOptions(acpModel, [], 'Agent default');
+  }
+  setStatus('acpStatus', executable ? 'Load models to check this executable, then save the agent.' : '');
+}));
+$('acpResetPath').addEventListener('click', () => {
+  agentExecutable = '';
+  fillOptions(acpModel, [], 'Agent default');
+  refreshAgentButtons();
+  setStatus('acpStatus', 'Save the agent to use the executable on PATH.');
+});
 $('acpLoad').addEventListener('click', () => agentAction('Loading models…', async request => {
   const result = await api.acpModels(request);
   if (result.error) throw new Error(result.error);

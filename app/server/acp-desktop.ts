@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { acpAgent, AcpError, AcpSession, acpWorkspace, imageBlocksFromDataUrl, type AcpImage, type AcpProfile } from './acp-agent.ts';
+import { configuredAcpAgent, AcpError, AcpSession, acpWorkspace, imageBlocksFromDataUrl, type AcpImage, type AcpProfile } from './acp-agent.ts';
 import { agentEnvironment, HOME } from './env.ts';
 
 export function desktopAgent(profile: AcpProfile) {
-  const agent = acpAgent(profile.agentId);
+  const agent = configuredAcpAgent(profile.agentId, profile.executable);
   if (!agent) throw new AcpError('Choose an installed agent in Settings → Models.');
   const env = agentEnvironment();
   if (agent.id === 'opencode') env.OPENCODE_PERMISSION = '{"*":"deny"}';

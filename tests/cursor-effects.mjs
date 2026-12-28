@@ -11,7 +11,7 @@ function overlay(enabled) {
     if (!nodes.has(id)) {
       const animations = new Set();
       nodes.set(id, {
-        style: {}, classList: { toggle() {} }, getAnimations: () => [...animations],
+        style: {}, dataset: {}, classList: { toggle() {} }, getAnimations: () => [...animations],
         children: [],
         animate() { const a = { cancel: () => animations.delete(a) }; animations.add(a); },
       });
@@ -34,7 +34,7 @@ function overlay(enabled) {
       shyInkLayout: { alignAnnotation: async (_svg, annotation) => annotation },
     },
     innerWidth: 1000, innerHeight: 720, WINDOWS: true, pointerRevision: 0,
-    cursorReady: true, cursorEnabled: true, clickEffect: enabled, raiseCursorOverlay() {},
+    cursorReady: true, cursorEnabled: true, cursorActivity: '', clickEffect: enabled, raiseCursorOverlay() {},
     ensureCursorWindow: () => ctx.cursorWin, secondaryPointerWin: undefined,
     cursorWin: { isDestroyed: () => false, webContents: { send: (_, event) => ctx.emit(event) } },
   });
@@ -82,4 +82,18 @@ test('switching off cancels active rings and suppresses later pulses until enabl
   ui.set(true);
   ui.send('clickEffect');
   assert.equal(ui.count(), 1);
+});
+
+test('desktop connection and action labels follow the current task', () => {
+  const ui = overlay(false);
+  ui.emit({ op: 'connection', connected: true });
+  assert.equal(ui.node('connection').hidden, false);
+  ui.emit({ op: 'activity', text: 'Dragging…' });
+  ui.emit({ op: 'follow', x: 77, y: 104 });
+  assert.equal(ui.node('stage').textContent, 'Dragging…');
+  assert.equal(ui.node('label').textContent, 'Dragging…');
+  ui.emit({ op: 'activity', text: '' });
+  assert.equal(ui.node('label').style.opacity, '0');
+  ui.emit({ op: 'connection', connected: false });
+  assert.equal(ui.node('connection').hidden, true);
 });

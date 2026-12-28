@@ -31,20 +31,20 @@ Screenshots show Shy’s Windows interface with demo settings.
 
 | Platform | Installer | What’s available |
 | --- | --- | --- |
-| Windows x64 | [Shy Setup (.exe)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-Setup-0.0.7-x64.exe) | Desktop control, chat and voice. Unsigned installer. |
-| Mac with Apple Silicon | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-arm64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
-| Intel Mac | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/Shy-0.0.7-mac-x64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
-| Debian / Ubuntu x64 | [Debian package (.deb)](https://github.com/rayanraxay/shy/releases/download/v0.0.7/shy_0.0.7_amd64.deb) | Use X11 for mouse, keyboard and visual tasks. |
+| Windows x64 | [Shy Setup (.exe)](https://github.com/rayanraxay/shy/releases/download/v0.0.1/Shy-Setup-0.0.1-x64.exe) | Desktop control, chat and voice. Unsigned installer. |
+| Mac with Apple Silicon | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.1/Shy-0.0.1-mac-arm64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
+| Intel Mac | [Disk image (.dmg)](https://github.com/rayanraxay/shy/releases/download/v0.0.1/Shy-0.0.1-mac-x64.dmg) | macOS 13 or newer. Ad-hoc signed, not notarized. |
+| Debian / Ubuntu x64 | [Debian package (.deb)](https://github.com/rayanraxay/shy/releases/download/v0.0.1/shy_0.0.1_amd64.deb) | Use X11 for mouse, keyboard and visual tasks. |
 
 ## Mac and Linux setup
 
-Quit any earlier copy of Shy Preview. On Mac, drag Shy from the disk image into Applications. Gatekeeper may block launch because the app is not notarized. On Linux, run `sudo apt install ./shy_0.0.7_amd64.deb` from your download directory.
+Quit any earlier copy of Shy Preview. On Mac, drag Shy from the disk image into Applications. Gatekeeper may block launch because the app is not notarized. On Linux, run `sudo apt install ./shy_0.0.1_amd64.deb` from your download directory.
 
 Open chat with **Cmd + Option + Space** on Mac or **Ctrl + Alt + Space** on Linux. Try **Open Downloads**, **Open Calculator**, **Open github.com** or **Create a folder named Notes in Documents**. These commands work without a model key, including on Wayland. Type **Desktop help** for more examples.
 
 For voice input, choose a transcription service or install `whisper-cli` from whisper.cpp and download a speech model in Settings. Press **Cmd + Shift + Space** on Mac or **Ctrl + Shift + Space** on Linux to talk.
 
-For visual requests, choose an image-capable model and start with **Use my screen to…**. Shy asks before sending up to 12 main-display images to that model, then asks separately before each mouse or keyboard action. Check which app will receive input before approving it. On Mac, grant Accessibility for input and Screen Recording for screen sharing. On Linux, use an X11 session. See the [release notes](https://github.com/rayanraxay/shy/releases/tag/v0.0.7) for installation and checksums.
+For visual requests, choose an image-capable model and start with **Use my screen to…**. Shy asks before sending up to 12 main-display images to that model, then asks separately before each mouse or keyboard action. Check which app will receive input before approving it. On Mac, grant Accessibility for input and Screen Recording for screen sharing. On Linux, use an X11 session. See the [release notes](https://github.com/rayanraxay/shy/releases/latest) for installation and checksums.
 
 ## Building and testing
 

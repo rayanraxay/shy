@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('bobSettings', {
   models: (request) => ipcRenderer.invoke('settings:models', request),
   testModel: (request) => ipcRenderer.invoke('settings:test-model', request),
   acpAgents: (probe) => ipcRenderer.invoke('settings:acp-agents', probe),
+  acpExecutable: () => ipcRenderer.invoke('settings:acp-executable'),
   acpModels: (request) => ipcRenderer.invoke('settings:acp-models', request),
   acpTest: (request) => ipcRenderer.invoke('settings:acp-test', request),
   acpSave: (request) => ipcRenderer.invoke('settings:acp-save', request),

@@ -20,7 +20,7 @@ export type AcpAgent = {
   alternatives?: string[];
 };
 
-export type AcpProfile = { agentId: string; name: string; model: string };
+export type AcpProfile = { agentId: string; name: string; model: string; executable?: string };
 export type AcpModelOption = { value: string; name: string };
 export type AcpImage = { mimeType: string; data: string };
 
@@ -194,6 +194,16 @@ export function resolveAgentCommand(agent: AcpAgent): { name: string; path: stri
   return undefined;
 }
 
+export function configuredAcpAgent(id: string, executable?: string) {
+  const agent = acpAgent(id);
+  if (!agent || !executable) return agent;
+  if (!path.isAbsolute(executable) || /[%"\r\n]/.test(executable) ||
+      (isWindows && !/\.(?:exe|cmd|bat)$/i.test(executable))) {
+    throw new AcpError('Choose a valid local agent executable.');
+  }
+  return { ...agent, command: executable, alternatives: [] };
+}
+
 export type DiscoveredAcpAgent = AcpAgent & {
   installed: boolean;
   path: string;
@@ -312,21 +322,24 @@ export function readAcpProfile(home: string): AcpProfile | undefined {
     const agent = acpAgent(String(stored?.agentId ?? ''));
     if (!agent) return;
     const model = typeof stored.model === 'string' ? stored.model.trim().slice(0, 256) : '';
-    return { agentId: agent.id, name: agent.name, model };
+    const executable = typeof stored.executable === 'string' ? stored.executable : undefined;
+    if (executable) configuredAcpAgent(agent.id, executable);
+    return { agentId: agent.id, name: agent.name, model, ...(executable ? { executable } : {}) };
   } catch { /* not chosen yet */ }
 }
 
-export function saveAcpProfile(home: string, input: { agentId?: string; model?: string }): AcpProfile {
-  const agent = acpAgent(String(input?.agentId ?? ''));
+export function saveAcpProfile(home: string, input: { agentId?: string; model?: string; executable?: string }): AcpProfile {
+  const executable = typeof input?.executable === 'string' && input.executable ? input.executable : undefined;
+  const agent = configuredAcpAgent(String(input?.agentId ?? ''), executable);
   if (!agent) throw new Error('Choose an installed agent.');
   if (!resolveAgentCommand(agent)) throw new Error(`${agent.name} isn't installed or can't be found on PATH.`);
   const model = typeof input.model === 'string' ? input.model.trim().slice(0, 256) : '';
   if (/[\r\n]/.test(model)) throw new Error('Choose a model from the list.');
-  const profile: AcpProfile = { agentId: agent.id, name: agent.name, model };
+  const profile: AcpProfile = { agentId: agent.id, name: agent.name, model, ...(executable ? { executable } : {}) };
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const temporary = path.join(home, `.acp-provider-${randomUUID()}.json`);
   try {
-    fs.writeFileSync(temporary, JSON.stringify({ agentId: profile.agentId, model }, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    fs.writeFileSync(temporary, JSON.stringify({ agentId: profile.agentId, model, executable }, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
     fs.renameSync(temporary, acpProfileFile(home));
   } finally {
     fs.rmSync(temporary, { force: true });
@@ -688,7 +701,7 @@ export class AcpSession {
       init = await this.request('initialize', {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: 'Shy', version: '0.0.8' },
+        clientInfo: { name: 'Shy', version: '0.0.1' },
       }, 30_000);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -855,11 +868,11 @@ export class AcpSession {
 }
 
 /** Start a session only long enough to list the models the agent offers. */
-export async function acpListModels(home: string, input: { agentId?: string }): Promise<{
+export async function acpListModels(home: string, input: { agentId?: string; executable?: string }): Promise<{
   agentId: string; name: string; version?: string; models: AcpModelOption[]; current: string;
   authMethods: { id?: string; name?: string; description?: string }[];
 }> {
-  const agent = acpAgent(String(input?.agentId ?? ''));
+  const agent = configuredAcpAgent(String(input?.agentId ?? ''), typeof input?.executable === 'string' ? input.executable : undefined);
   if (!agent) throw new AcpError('Choose an installed agent.');
   const session = new AcpSession(agent, { cwd: acpWorkspace(home) });
   try {
@@ -875,11 +888,11 @@ export async function acpListModels(home: string, input: { agentId?: string }): 
 }
 
 /** One harmless prompt in a fresh session, used by the Test button in Settings. */
-export async function acpTestPrompt(home: string, input: { agentId?: string; model?: string }, timeoutMs = 90_000,
+export async function acpTestPrompt(home: string, input: { agentId?: string; model?: string; executable?: string }, timeoutMs = 90_000,
   vision?: { image: AcpImage; expected: string }): Promise<{
   ok: true; ms: number; reply: string; agent: string; version?: string; model: string;
 }> {
-  const agent = acpAgent(String(input?.agentId ?? ''));
+  const agent = configuredAcpAgent(String(input?.agentId ?? ''), typeof input?.executable === 'string' ? input.executable : undefined);
   if (!agent) throw new AcpError('Choose an installed agent.');
   const model = typeof input?.model === 'string' ? input.model.trim() : '';
   const started = Date.now();

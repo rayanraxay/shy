@@ -9,6 +9,7 @@ let captionTimer;
 let textColor = '';
 let size = 25;
 let position;
+let activity = '';
 let sceneQueue = Promise.resolve();
 let sceneVersion = 0;
 let lastSample, sampledAt = 0;
@@ -78,6 +79,23 @@ function queueDrawing(event) {
 
 window.bobCursor.onEvent(event => {
   if (!event || typeof event !== 'object') return;
+  if (event.op === 'connection') {
+    const connection = document.getElementById('connection');
+    connection.hidden = !event.connected;
+    connection.dataset.connected = String(event.connected);
+    document.getElementById('connectionText').textContent = 'Desktop connected';
+    return;
+  }
+  if (event.op === 'activity') {
+    activity = String(event.text || '').slice(0, 160);
+    document.getElementById('stage').textContent = activity;
+    if (position && pointer.style.opacity === '1' && activity) {
+      label.textContent = activity;
+      label.style.opacity = '1';
+      placePointer(position.x, position.y);
+    } else if (!activity) label.style.opacity = '0';
+    return;
+  }
   if (event.op === 'hideClickEffect') {
     for (const node of [ring, clickRing]) node.getAnimations().forEach(animation => animation.cancel());
     return;
@@ -158,12 +176,13 @@ window.bobCursor.onEvent(event => {
   if (event.op === 'annotate' || (event.op === 'scene' && Array.isArray(event.marks))) return queueDrawing(event);
   const x = Number(event.x), y = Number(event.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  pointer.classList.toggle('glide', event.op === 'point' && !event.label && pointer.style.opacity === '1');
+  pointer.classList.toggle('glide', ['point', 'follow'].includes(event.op) && pointer.style.opacity === '1');
   position = { x, y };
   pointer.style.opacity = '1';
   label.style.opacity = '0';
-  if (event.op === 'point' && event.label) {
-    label.textContent = String(event.label).slice(0,160);
+  const pointerLabel = event.label || (event.activity ?? activity);
+  if (pointerLabel) {
+    label.textContent = String(pointerLabel).slice(0,160);
     label.style.opacity = '1';
   }
   if (event.clickEffect === true && (event.op === 'pulse' || (event.op === 'point' && event.label))) pulse(x, y);

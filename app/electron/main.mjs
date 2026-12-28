@@ -273,6 +273,7 @@ function resizeCursor(size = cursorSize) {
   }
 }
 let cursorRaisedAt = 0;
+let cursorActivity = '';
 
 function raiseCursorOverlay(target, force = false) {
   const now = performance.now();
@@ -316,6 +317,12 @@ function ensureCursorWindow() {
 function showCursorEvent(event) {
   if (!WINDOWS) return;
   const pointer = ['point', 'pulse', 'follow'].includes(event.op);
+  if (event.op === 'activity') {
+    cursorActivity = event.text;
+    if (secondaryPointerWin && !secondaryPointerWin.isDestroyed() && !secondaryPointerWin.webContents.isLoadingMainFrame()) {
+      secondaryPointerWin.webContents.send('cursor:event', event);
+    }
+  }
   const clicked = event.op === 'clickEffect';
   const position = (pointer || clicked) && event.screenPixels
     ? screen.screenToDipPoint({ x: Math.round(event.x), y: Math.round(event.y) }) : undefined;
@@ -367,7 +374,7 @@ function showCursorEvent(event) {
   const send = () => {
     if (target.isDestroyed() || (pointer && (!cursorEnabled || revision !== pointerRevision)) || (clicked && !clickEffect)) return;
     // A pulse also moves the pointer. Apply the current setting when the overlay is ready.
-    target.webContents.send('cursor:event', pointer ? { ...event, clickEffect } : event);
+    target.webContents.send('cursor:event', pointer ? { ...event, activity: cursorActivity, clickEffect } : event);
     if (!['hide','hidePointer','clearOverlay','style','removeMarks','clearGuides'].includes(event.op)) {
       raiseCursorOverlay(target, event.op === 'point' || event.op === 'pulse');
     }
@@ -377,6 +384,16 @@ function showCursorEvent(event) {
 }
 function startCursorEvents() {
   if (!WINDOWS) return;
+  const reconnect = () => {
+    cursorStream = undefined;
+    if (quitting) return;
+    if (cursorWin) {
+      showCursorEvent({ op: 'connection', connected: false });
+      showCursorEvent({ op: 'activity', text: '' });
+      showCursorEvent({ op: 'hidePointer' });
+    }
+    setTimeout(startCursorEvents, 1500);
+  };
   const request = http.get(`${URL}desktop-stream`, (response) => {
     response.setEncoding('utf8');
     let buffer = '';
@@ -399,9 +416,9 @@ function startCursorEvents() {
         } catch { /* keep-alive or malformed */ }
       }
     });
-    response.on('end', () => { cursorStream = undefined; if (!quitting) setTimeout(startCursorEvents, 1200); });
+    response.on('end', reconnect);
   });
-  request.on('error', () => { cursorStream = undefined; if (!quitting) setTimeout(startCursorEvents, 1500); });
+  request.on('error', reconnect);
   cursorStream = request;
 }
 
@@ -521,7 +538,10 @@ function createWindow() {
       ...(WINDOWS ? { autoplayPolicy: 'no-user-gesture-required' } : {}),
     },
   });
-  if (WINDOWS) applyWindowIcon(win);
+  if (WINDOWS) {
+    applyWindowIcon(win);
+    win.setContentProtection(true);
+  }
   if (MAC) {
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });

@@ -73,6 +73,11 @@ test('Dive Vision asks once, captures only after approval, and uses the local mo
     return events;
   }
   const post = (route, body) => fetch(`${base}/${route}`, { method: 'POST', body: JSON.stringify(body), signal });
+  assert.equal((await post('chat', { text: 'Are you Gemini from Google?' })).status, 202);
+  await readUntil(/"done":true/);
+  assert.match(events, /I am Shy, made by rayanraxay/);
+  assert.deepEqual(ipc, []);
+  assert.deepEqual(requests, []);
   for (const approved of [false, true]) {
     events = '';
     assert.equal((await post('chat', { text: 'What is on my screen?' })).status, 202);

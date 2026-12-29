@@ -383,7 +383,8 @@ async function refreshDiveVision(action) {
     enable.disabled = !state.installed || state.installing;
     enable.checked = state.enabled;
     const free = Number.isFinite(state.free) ? `${(state.free / 1e9).toFixed(1)} GB free` : '';
-    setStatus('diveVisionStatus', state.error || state.status || free, Boolean(state.error));
+    const installed = state.installed ? `${state.enabled ? 'Enabled' : 'Disabled'} · llama.cpp installed` : '';
+    setStatus('diveVisionStatus', state.error || (state.installing ? state.status : installed) || free, Boolean(state.error));
     if (state.installing) diveVisionPoll = setTimeout(refreshDiveVision, 800);
   } catch (error) {
     setStatus('diveVisionStatus', error.message, true);

@@ -5,9 +5,13 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 export const identity = 'I am Shy, made by rayanraxay.';
+export const identityInstruction = 'You are Shy, the desktop assistant made by rayanraxay. A provider or model can power a reply, but it is not your identity. Do not introduce yourself as the model or its developer.';
 
 export function removeShyIntroduction(text: string) {
-  return text.trim().replace(/^(?:I am|I['’]m)\s+Shy[,\s]+made by\s+rayanraxay(?:[.!。]\s*|$)/i, '').trim();
+  const reply = text.trim();
+  const providerIntro = /^(?:I am|I['’]m)\s+(?:(?:Google['’]s\s+)?Gemini|ChatGPT|Claude)(?:\s*[,—-][^.!?\n]*|\s+(?:from|by|made by|developed by|created by)\s+[^.!?\n]+)?(?:[.!。]+|\n|$)\s*/iu;
+  if (providerIntro.test(reply)) return reply.replace(providerIntro, '').trim() || identity;
+  return reply.replace(/^(?:I am|I['’]m)\s+Shy[,\s]+made by\s+rayanraxay(?:[.!。]\s*|$)/i, '').trim();
 }
 export function normalizeSpeech(raw: string) {
   return raw.replace(/^(?:hey|hi|okay|ok)[,\s]+(?:shai|shy|chai|shie|shye)[,\s]+/i, '')
@@ -17,7 +21,9 @@ export function normalizeSpeech(raw: string) {
 }
 export function identityQuestion(text: string) {
   if (/^(?:(?:shy|شائی)[،,\s]+)?(?:(?:aap|tum) (?:kaun|kon) (?:ho|hain)|(?:aap|tum)hara naam kya hai|(?:آپ|تم) کون (?:ہو|ہیں)|(?:آپ کا|تمہارا) نام کیا ہے)[۔؟.!?\s]*$/iu.test(text.trim())) return true;
-  return /^(?:(?:hey|hi|hello|shy)[,\s]+)*(?:who (?:(?:are|r) (?:you|u|ya)|made you|created you|built you|is your (?:creator|maker))|what(?:'s| is) your name|introduce yourself)(?:[,\s]+shy)?[.!?\s]*$/i.test(text.replace(/’/g, "'"));
+  const question = text.trim().replace(/’/g, "'").replace(/^(?:(?:hey|hi|hello|shy)[,\s]+)+/i, '');
+  if (/^are you (?:(?:shy or )?(?:gemini|chatgpt|claude)(?: from (?:google|openai|anthropic))?|from (?:google|openai|anthropic))[.!?]*$/i.test(question)) return true;
+  return /^(?:who (?:(?:are|r) (?:you|u|ya)|made you|created you|built you|is your (?:creator|maker))|what(?:'s| is) your name|introduce yourself)(?:[,\s]+shy)?[.!?\s]*$/i.test(question);
 }
 
 export function stopTaskRequest(text: string) {

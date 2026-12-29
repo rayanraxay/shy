@@ -50,6 +50,8 @@ For visual requests, choose an image-capable model and start with **Use my scree
 
 With Node 24, run `npm ci --prefix app --ignore-scripts` and `node --test tests/*.mjs`. With Python 3.10+, run `python3 build/desktop.py linux-x64`, or on macOS use `darwin-arm64` or `darwin-x64`. The build verifies the Electron archive and writes the installer to `dist/`. The [desktop workflow](.github/workflows/desktop.yml) checks installed packages on disposable runners.
 
+In Windows x64 builds from this source, open **Settings → Models → Dive Vision**, choose a model folder, and download the roughly 680 MB pack. Enable the model and ask “What is on my screen?” Shy asks before taking one screenshot and processes it locally through [llama.cpp](https://github.com/ggml-org/llama.cpp). Your selected primary and fallback brains still handle their existing tasks.
+
 ## Source and credits
 
 `app/` contains Shy’s Electron shell, local server, and bundled island UI. `docs/` is the GitHub Pages site. The native Windows runtime and bundled transcription model are distributed in the installer rather than tracked in Git.

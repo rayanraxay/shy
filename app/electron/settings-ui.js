@@ -362,6 +362,41 @@ $('chooseLocalStorage').addEventListener('click', async () => {
   if (result?.error) setStatus('localModelStatus', result.error, true);
 });
 
+let diveVisionPoll;
+let diveVisionBusy = false;
+async function refreshDiveVision(action) {
+  if (diveVisionBusy) return;
+  diveVisionBusy = true;
+  clearTimeout(diveVisionPoll);
+  const choose = $('chooseDiveVisionFolder');
+  const install = $('installDiveVision');
+  const enable = $('enableDiveVision');
+  choose.disabled = install.disabled = enable.disabled = true;
+  try {
+    const state = await api.diveVision(action);
+    $('diveVisionSection').hidden = !state.supported;
+    if (!state.supported) return;
+    $('diveVisionFolder').value = state.folder ?? '';
+    choose.disabled = state.installing;
+    install.disabled = state.installing || state.installed || !state.folder;
+    install.textContent = state.installed ? 'Installed' : state.installing ? 'Downloading…' : 'Download model';
+    enable.disabled = !state.installed || state.installing;
+    enable.checked = state.enabled;
+    const free = Number.isFinite(state.free) ? `${(state.free / 1e9).toFixed(1)} GB free` : '';
+    setStatus('diveVisionStatus', state.error || state.status || free, Boolean(state.error));
+    if (state.installing) diveVisionPoll = setTimeout(refreshDiveVision, 800);
+  } catch (error) {
+    setStatus('diveVisionStatus', error.message, true);
+    choose.disabled = false;
+  } finally {
+    diveVisionBusy = false;
+  }
+}
+$('chooseDiveVisionFolder').addEventListener('click', () => refreshDiveVision('choose'));
+$('installDiveVision').addEventListener('click', () => refreshDiveVision('install'));
+$('enableDiveVision').addEventListener('change', event => refreshDiveVision(event.target.checked ? 'enable' : 'disable'));
+void refreshDiveVision();
+
 $('saveBrainChoices').addEventListener('click', async () => {
   const button = $('saveBrainChoices');
   button.disabled = true;

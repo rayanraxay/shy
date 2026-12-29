@@ -630,6 +630,23 @@ export function providerSettings(home, activate, hooks = {}) {
     if (install === true) void hooks.localModels.install();
     return hooks.localModels.state();
   });
+  ipcMain.handle('settings:dive-vision', async (event, action) => {
+    if (!authorized(event) || !hooks.diveVision) return { supported: false };
+    const vision = hooks.diveVision;
+    try {
+      if (action === 'choose' && vision.state().supported) {
+        const selected = await dialog.showOpenDialog(window, {
+          title: 'Choose where Shy stores Dive Vision', properties: ['openDirectory', 'createDirectory'],
+        });
+        if (!selected.canceled) vision.choose(selected.filePaths[0]);
+      }
+      if (action === 'install') void vision.install();
+      if (action === 'enable' || action === 'disable') vision.enable(action === 'enable');
+      return vision.state();
+    } catch (error) {
+      return { ...vision.state(), error: error.message };
+    }
+  });
 
   ipcMain.handle('settings:models', async (event, request) => {
     if (!authorized(event)) return { error: 'Settings are unavailable.' };

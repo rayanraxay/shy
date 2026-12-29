@@ -19,9 +19,12 @@ function placePointer(x, y) {
   const tip = size * 3 / 32;
   pointer.style.transform = `translate3d(${x - tip}px, ${y - tip}px, 0)`;
   if (label.style.opacity !== '1') return;
-  const offset = size + 5;
-  const left = Math.max(8, Math.min(x + offset, innerWidth - label.offsetWidth - 10));
-  const top = y + offset + label.offsetHeight > innerHeight - 8 ? Math.max(8, y - label.offsetHeight - 14) : y + offset;
+  const beside = x + Math.round(size * .72) + 3;
+  const left = beside + label.offsetWidth <= innerWidth - 6
+    ? beside : Math.max(6, x - label.offsetWidth - 5);
+  const near = y + Math.round(size * .40);
+  const top = near + label.offsetHeight <= innerHeight - 6
+    ? near : Math.max(6, y - label.offsetHeight - 4);
   label.style.transform = `translate(${left}px,${top}px)`;
 }
 
@@ -79,16 +82,8 @@ function queueDrawing(event) {
 
 window.bobCursor.onEvent(event => {
   if (!event || typeof event !== 'object') return;
-  if (event.op === 'connection') {
-    const connection = document.getElementById('connection');
-    connection.hidden = !event.connected;
-    connection.dataset.connected = String(event.connected);
-    document.getElementById('connectionText').textContent = 'Desktop connected';
-    return;
-  }
   if (event.op === 'activity') {
     activity = String(event.text || '').slice(0, 160);
-    document.getElementById('stage').textContent = activity;
     if (position && pointer.style.opacity === '1' && activity) {
       label.textContent = activity;
       label.style.opacity = '1';

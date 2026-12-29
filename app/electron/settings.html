@@ -176,6 +176,14 @@
           <div class="row"><button id="chooseLocalStorage" type="button">Change Shy data folder…</button><button id="installLocalModel" type="button">Install model</button><button id="getOllama" type="button" hidden>Get Ollama</button></div>
           <p id="localModelStatus" class="status"></p>
         </section>
+        <section id="diveVisionSection" class="speech-provider" aria-labelledby="diveVisionTitle" hidden>
+          <div class="speech-heading"><h2 id="diveVisionTitle">Dive Vision</h2></div>
+          <p class="hint">BUA Dive’s Dive-Vision 0.8B answers screen questions on this PC. It uses one screenshot per approved question. Download: about 680 MB, including llama.cpp.</p>
+          <label>Model storage<input id="diveVisionFolder" readonly></label>
+          <div class="row"><button id="chooseDiveVisionFolder" type="button">Choose model folder…</button><button id="installDiveVision" type="button">Download model</button></div>
+          <label class="check"><input id="enableDiveVision" type="checkbox" disabled>Use Dive Vision for screen questions</label>
+          <p id="diveVisionStatus" class="status" role="status"></p>
+        </section>
         <h2>API provider</h2>
         <div class="pair">
           <label>Provider<select id="provider"></select></label>

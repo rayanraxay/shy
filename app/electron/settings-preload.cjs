@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('bobSettings', {
   acpSave: (request) => ipcRenderer.invoke('settings:acp-save', request),
   saveBrainChoices: (request) => ipcRenderer.invoke('settings:brain-choices', request),
   localModels: (install) => ipcRenderer.invoke('settings:local-models', install),
+  diveVision: (action) => ipcRenderer.invoke('settings:dive-vision', action),
   voiceSet: (patch) => ipcRenderer.invoke('settings:voice-set', patch),
   voiceConfigGet: () => ipcRenderer.invoke('settings:voice-config-get'),
   voiceConfigSave: (config) => ipcRenderer.invoke('settings:voice-config-save', config),

@@ -9,6 +9,7 @@ import { activeGroqProviders, ISLAND_BACKGROUNDS, motionSettings, providerSettin
 import { readCustomProvider } from '../server/custom-provider.ts';
 import { readAcpProfile } from '../server/acp-agent.ts';
 import { localModels } from './local-models.mjs';
+import { diveVision } from './dive-vision.mjs';
 import { windowsDesktop } from './windows-desktop.mjs';
 import { connectDesktop } from './desktop-tasks.mjs';
 import fs from 'node:fs';
@@ -93,6 +94,7 @@ function savedLocation() {
 }
 const BOB_HOME = savedLocation();
 const local = localModels(BOB_HOME);
+const vision = diveVision(BOB_HOME);
 const engineHome = path.join(BOB_HOME, 'opensky');
 process.env.BOB_HOME = BOB_HOME;
 process.env.SHY_HOME = BOB_HOME;
@@ -182,6 +184,7 @@ let lastDesktopPoint;
 
 const openSettings = providerSettings(BOB_HOME, chooseProvider, {
   localModels: local,
+  diveVision: vision,
   setBrainChoices: async (primary, fallback) => {
     if (primary === 'local' && local.state().installed) await local.start();
     prefs.provider = primary;
@@ -388,7 +391,6 @@ function startCursorEvents() {
     cursorStream = undefined;
     if (quitting) return;
     if (cursorWin) {
-      showCursorEvent({ op: 'connection', connected: false });
       showCursorEvent({ op: 'activity', text: '' });
       showCursorEvent({ op: 'hidePointer' });
     }
@@ -859,6 +861,11 @@ if (primary && app.isPackaged) {
     child.on('message', message => {
       if (message?.kind === 'shy-speech-ready') sendSpeechProvider();
       if (message?.kind === 'shy-cleanup-screenshot' && typeof message.id === 'string') void sendCleanupScreenshot(child, message.id, message.purpose);
+      if (message?.kind === 'shy-dive-vision' && typeof message.id === 'string') {
+        void vision.start().then(endpoint => ({ endpoint }), error => ({ error: error.message })).then(result => {
+          if (child.connected) child.send({ kind: message.kind, id: message.id, ...result }, () => {});
+        });
+      }
     });
     server.on('error', (error) => dialog.showErrorBox('Shy could not start', error.message));
   } finally { fs.closeSync(log); }
@@ -866,6 +873,7 @@ if (primary && app.isPackaged) {
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => {
   local.close();
+  vision.close();
   quitting = true;
   try { clearTimeout(audioMeterRestart); } catch { /* ignore */ }
   try { audioMeter?.kill(); } catch { /* ignore */ }

@@ -18,6 +18,24 @@ body.windows.above #island .panel { top:var(--bar); bottom:auto }
 body.windows.above #hint, body.windows.above #tiles.floating { bottom:calc(100vh - var(--visible-top) + 10px) }
 body.windows.above.hint-on #tiles.floating { bottom:calc(100vh - var(--visible-top) + var(--hint-height) + 18px) }
 body.windows.dragging #island { transition:none }
+/* A compact notch face with a separate controls row when the island expands. */
+body.windows #island.floating { border-radius:10px 10px 18px 18px }
+body.windows #island.floating.tall { border-radius:13px 13px 24px 24px }
+body.windows #island.floating .face,
+body.windows #island.floating.tall .face {
+  inset:4px auto auto 7px; width:24px; height:24px;
+  background:transparent; border-radius:7px; display:grid; place-items:center;
+}
+body.windows #island .face::after {
+  content:""; width:13px; height:13px; border-radius:50%; background:#fafafd;
+  box-shadow:inset -4px -2px #9ba2af;
+}
+body.windows #island .face .shy-face { display:none }
+body.windows #island.tall .panel { padding:10px 15px 14px }
+body.windows #work .text {
+  font-size:13px; color:#f6f6f9;
+}
+body.windows #work .stop { border-radius:7px; height:25px; font-size:12px }
 #preview-controls:not([hidden]) { position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px }
 #preview-controls button { border:1px solid #ffffff30;border-radius:12px;background:#292c34;color:#fff;padding:7px 12px;cursor:pointer }
 html[data-island-background=glass] #island {

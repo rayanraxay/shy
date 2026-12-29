@@ -197,6 +197,8 @@ class SignatureProxy {
   chessMoveRequired = false;
   directTask = false;
   actionExpected = false;
+  agentUnavailable = false;
+  usedApi = false;
   lastProviderIssue: string | undefined;
   previousCalls: Set<string> | undefined;
   private server: http.Server | null = null;
@@ -343,11 +345,6 @@ For screen guidance, inspect the current screenshot before picking positions. Sh
         }
       }
     }
-    if (this.options.api && (this.directTask || this.postActionScreen) && new URL(this.chatUrl).hostname === 'generativelanguage.googleapis.com'
-        && /^(?:models\/)?(?:gemini-helium|gemini-3\.(?:1|5|6|8)-flash(?:-lite)?(?:-preview)?)$/.test(body?.model ?? '')
-        && body.reasoning_effort == null && !body.extra_body?.google && !body.thinking_config) {
-      body.reasoning_effort = 'low';
-    }
     const tryAgent = async () => {
       try {
         const message = await this.agent!.complete(body, this.signal);
@@ -367,7 +364,10 @@ For screen guidance, inspect the current screenshot before picking positions. Sh
         return false;
       }
     };
-    if (this.agent && !this.options.apiFirst && await tryAgent()) return;
+    if (this.agent && !this.options.apiFirst && !this.agentUnavailable) {
+      if (await tryAgent()) return;
+      if (this.options.api) this.agentUnavailable = true;
+    }
     if (this.signal?.aborted) { res.end(); return; }
     if (!this.options.api) {
       this.lastProviderIssue = this.agentError ?? 'Choose a vision provider in Shy Settings → Models.';
@@ -375,6 +375,11 @@ For screen guidance, inspect the current screenshot before picking positions. Sh
       return;
     }
     body.model = this.options.api.model;
+    if ((this.directTask || this.postActionScreen) && new URL(this.chatUrl).hostname === 'generativelanguage.googleapis.com'
+        && /^(?:models\/)?(?:gemini-helium|gemini-3\.(?:1|5|6|8)-flash(?:-lite)?(?:-preview)?)$/.test(body.model)
+        && body.reasoning_effort == null && !body.extra_body?.google && !body.thinking_config) {
+      body.reasoning_effort = 'low';
+    }
     const canFailOver = Boolean(this.agent && this.options.apiFirst);
     const upstream = await this.requestProvider(customEndpoint(this.options.api.url).href, {
       method: 'POST',
@@ -396,6 +401,7 @@ For screen guidance, inspect the current screenshot before picking positions. Sh
       return;
     }
     this.lastProviderIssue = undefined;
+    this.usedApi = true;
     if (type.includes('text/event-stream') && upstream.body) {
       res.writeHead(upstream.status, { 'Content-Type': type, 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       const reader = upstream.body.getReader();
@@ -465,9 +471,6 @@ class OpenSkyBridge {
   private stamp = '';
   private brainKey = '';
 
-  get ready() {
-    return Boolean(this.proc && this.proc.exitCode === null && !this.readyWait);
-  }
 
   on(listener: (event: OpenSkyEvent) => void): () => void {
     this.listeners.add(listener);
@@ -517,6 +520,7 @@ class OpenSkyBridge {
       event.answer = outcome.text;
       event.verifyResult = outcome.verify && this.proxy?.actionExpected === true
         && !this.proxy.lastProviderIssue && !this.proxy.chessMoveRequired;
+      event.usedApi = this.proxy?.usedApi === true;
     }
     this.emit(event);
   }
@@ -630,7 +634,11 @@ class OpenSkyBridge {
     if (this.proxy && (!this.running || /\bchess\b|شطرنج|शतरंज/iu.test(text))) {
       this.proxy.postActionScreen = false;
       this.proxy.lastProviderIssue = undefined;
-      if (!this.running) this.proxy.previousCalls = undefined;
+      if (!this.running) {
+        this.proxy.previousCalls = undefined;
+        this.proxy.agentUnavailable = false;
+        this.proxy.usedApi = false;
+      }
       this.proxy.chessMoveRequired = /\bchess\b|شطرنج|शतरंज/iu.test(text)
         && /\b(?:play|move|start playing|make|khelo|chalo)\b|کھیلو|چال|खेलो|चाल/iu.test(text);
     }

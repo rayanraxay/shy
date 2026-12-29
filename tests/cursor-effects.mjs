@@ -12,7 +12,7 @@ function overlay(enabled) {
       const animations = new Set();
       nodes.set(id, {
         style: {}, dataset: {}, classList: { toggle() {} }, getAnimations: () => [...animations],
-        children: [],
+        children: [], offsetWidth: 120, offsetHeight: 24,
         animate() { const a = { cancel: () => animations.delete(a) }; animations.add(a); },
       });
     }
@@ -84,16 +84,14 @@ test('switching off cancels active rings and suppresses later pulses until enabl
   assert.equal(ui.count(), 1);
 });
 
-test('desktop connection and action labels follow the current task', () => {
+test('the action label sits next to the cursor and flips at the display edge', () => {
   const ui = overlay(false);
-  ui.emit({ op: 'connection', connected: true });
-  assert.equal(ui.node('connection').hidden, false);
   ui.emit({ op: 'activity', text: 'Dragging…' });
   ui.emit({ op: 'follow', x: 77, y: 104 });
-  assert.equal(ui.node('stage').textContent, 'Dragging…');
   assert.equal(ui.node('label').textContent, 'Dragging…');
+  assert.equal(ui.node('label').style.transform, 'translate(98px,114px)');
+  ui.emit({ op: 'follow', x: 985, y: 710 });
+  assert.equal(ui.node('label').style.transform, 'translate(860px,682px)');
   ui.emit({ op: 'activity', text: '' });
   assert.equal(ui.node('label').style.opacity, '0');
-  ui.emit({ op: 'connection', connected: false });
-  assert.equal(ui.node('connection').hidden, true);
 });

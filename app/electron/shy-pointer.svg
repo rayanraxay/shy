@@ -1,11 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="30" height="32" viewBox="0 0 30 32">
   <style>
-    .top {stop-color:#bdfff2} .base {stop-color:#37c9ae}
-    .rim {stroke:#163531} .shine {stroke:#fff} .shadow {stroke:#f8fffc;stroke-opacity:.75}
-    @media (prefers-color-scheme:dark) {
-      .top {stop-color:#78f4dd} .base {stop-color:#167e73}
-      .rim {stroke:#f6fffc} .shine {stroke:#bdfff2} .shadow {stroke:#090e18;stroke-opacity:.8}
-    }
+    .top {stop-color:#fff} .base {stop-color:#c4c6ce}
+    .rim {stroke:#111115} .shine {stroke:#fff} .shadow {stroke:#ffffff;stroke-opacity:.45}
   </style>
   <defs>
     <linearGradient id="shell" x1="0" x2="82%" y1="0" y2="100%">

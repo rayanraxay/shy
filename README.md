@@ -55,3 +55,5 @@ With Node 24, run `npm ci --prefix app --ignore-scripts` and `node --test tests/
 `app/` contains Shy’s Electron shell, local server, and bundled island UI. `docs/` is the GitHub Pages site. The native Windows runtime and bundled transcription model are distributed in the installer rather than tracked in Git.
 
 Shy builds on [Bob the Notchling](https://github.com/Souravdey777/notchling) by Sourav Dey. See the [MIT license](LICENSE) and [third-party notices](licenses/). Shy is an independent project, unaffiliated with OpenAI.
+
+Thanks to Ali Sharjeel and the [BUA Dive contributors](https://github.com/AliSharjeell/BUADive) for the desktop interaction reference and [Dive-Vision 0.8B](https://huggingface.co/alisharjeell/dive-vision-0.8b-gguf). See the [BUA Dive MIT notice](licenses/BUADive-MIT.txt).

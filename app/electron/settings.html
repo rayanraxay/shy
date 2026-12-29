@@ -128,7 +128,7 @@
         <h1>Models</h1>
         <section class="speech-provider" aria-labelledby="brainChoicesTitle">
           <div class="speech-heading"><h2 id="brainChoicesTitle">Shy’s brain</h2></div>
-          <p class="hint">Save an installed agent or API provider below, then choose which Shy uses first. An optional fallback can take over if the primary cannot reply.</p>
+          <p class="hint">Choose an installed local model, agent, or saved API provider. An optional fallback can take over if the primary cannot reply.</p>
           <div class="pair">
             <label>Primary brain<select id="primaryBrain" disabled></select></label>
             <label>Fallback brain<select id="fallbackBrain" disabled></select></label>
@@ -180,7 +180,7 @@
             <p class="hint">Answers screen questions on this PC after you approve one screenshot. The 680 MB download includes llama.cpp.</p>
             <label>Dive Vision storage<input id="diveVisionFolder" readonly></label>
             <div class="row"><button id="chooseDiveVisionFolder" type="button">Choose model folder…</button><button id="installDiveVision" type="button">Download model</button></div>
-            <label class="check"><input id="enableDiveVision" type="checkbox" disabled>Use Dive Vision for screen questions</label>
+            <label class="check"><input id="enableDiveVision" type="checkbox" disabled>Prefer Dive Vision for screen questions even when another brain is selected</label>
             <p id="diveVisionStatus" class="status" role="status"></p>
           </div>
         </section>

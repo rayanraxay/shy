@@ -73,6 +73,8 @@ test('Dive Vision asks once, captures only after approval, and uses the local mo
     return events;
   }
   const post = (route, body) => fetch(`${base}/${route}`, { method: 'POST', body: JSON.stringify(body), signal });
+  const selected = await post('model', { provider: 'dive', fallback: 'none' });
+  assert.equal((await selected.json()).provider, 'dive');
   assert.equal((await post('chat', { text: 'Are you Gemini from Google?' })).status, 202);
   await readUntil(/"done":true/);
   assert.match(events, /I am Shy, made by rayanraxay/);
@@ -97,4 +99,10 @@ test('Dive Vision asks once, captures only after approval, and uses the local mo
   assert.equal(requests[0].model, 'dive-vision-0.8b');
   assert.match(requests[0].messages[0].content, /^You are Shy/);
   assert.equal(requests[0].messages[1].content[0].image_url.url, 'data:image/jpeg;base64,Zml4dHVyZQ==');
+  events = '';
+  assert.equal((await post('chat', { text: 'Say hello.' })).status, 202);
+  await readUntil(/"done":true/);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].messages[1].content, 'Say hello.');
+  assert.equal(ipc.filter(kind => kind === 'shy-cleanup-screenshot').length, 1);
 });

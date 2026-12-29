@@ -50,7 +50,7 @@ For visual requests, choose an image-capable model and start with **Use my scree
 
 With Node 24, run `npm ci --prefix app --ignore-scripts` and `node --test tests/*.mjs`. With Python 3.10+, run `python3 build/desktop.py linux-x64`, or on macOS use `darwin-arm64` or `darwin-x64`. The build verifies the Electron archive and writes the installer to `dist/`. The [desktop workflow](.github/workflows/desktop.yml) checks installed packages on disposable runners.
 
-In Windows x64 builds from this source, open **Settings → Models → Local models → Dive-Vision 0.8B**, choose a model folder, and download the roughly 680 MB pack. Enable the model and ask “What is on my screen?” Shy asks before taking one screenshot and processes it locally through [llama.cpp](https://github.com/ggml-org/llama.cpp). Your selected primary and fallback brains still handle their existing tasks.
+In Windows x64 builds from this source, open **Settings → Models → Local models → Dive-Vision 0.8B**, choose a model folder, and download the roughly 680 MB pack. Select Dive Vision as your primary or fallback brain in the same Models tab. Shy runs the model locally through [llama.cpp](https://github.com/ggml-org/llama.cpp). For direct screen questions such as “What is on my screen?”, Shy asks permission before taking a screenshot. Desktop actions use Shy’s existing controls and approval settings.
 
 ## Source and credits
 

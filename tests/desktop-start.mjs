@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import http from 'node:http';
+import { once } from 'node:events';
 
 test('Windows startup waits for readiness, never sends cancelled work, and shows Shy errors', async t => {
   const cwd = process.cwd();
@@ -69,6 +71,46 @@ test('Windows startup waits for readiness, never sends cancelled work, and shows
   await closed;
   assert.equal(fs.readFileSync('runs','utf8'),'one task\n');
   assert.equal(fs.readFileSync('startup','utf8'),'1');
+  const requests = [];
+  const providers = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    requests.push([req.url, req.headers.authorization, JSON.parse(body).model]);
+    const primary = req.url.startsWith('/primary/');
+    res.writeHead(primary ? 503 : 200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(primary ? { error: { message: 'Unavailable' } }
+      : { choices: [{ message: { content: 'SHY_RESULT: answer\nFallback answered.' } }] }));
+  }).listen(0, '127.0.0.1');
+  await once(providers, 'listening');
+  t.after(() => providers.close());
+  fs.writeFileSync('engine', `
+    const lines = require('node:readline').createInterface({ input: process.stdin });
+    lines.on('line', async line => {
+      if (JSON.parse(line).type !== 'task.run') return;
+      const response = await fetch(process.env.OPENSKY_BASE_URL + '/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'Fixture' }] }),
+      });
+      const data = await response.json();
+      console.log(JSON.stringify({ type: 'finished', answer: data.choices?.[0]?.message?.content }));
+      lines.close();
+      process.exit(0);
+    });
+    console.log('{"type":"ready"}');
+  `);
+  const base = `http://127.0.0.1:${providers.address().port}`;
+  const makeEndpoint = (side, model) => ({ name: side, url: `${base}/${side}/v1`, model, apiKey: `${side}-key` });
+  const finished = new Promise(resolve => opensky.on(event => { if (event.type === 'finished') resolve(event.answer); }));
+  const fallbackClosed = new Promise(resolve => opensky.on(event => { if (event.type === 'engine-exit') resolve(); }));
+  await opensky.runTask('Fixture', undefined, {
+    model: 'primary-model', api: makeEndpoint('primary', 'primary-model'), fallbackApi: makeEndpoint('fallback', 'dive-vision-0.8b'), apiFirst: true,
+  });
+  assert.equal(await finished, 'Fallback answered.');
+  await fallbackClosed;
+  assert.deepEqual(requests, [
+    ['/primary/v1/chat/completions', 'Bearer primary-key', 'primary-model'],
+    ['/fallback/v1/chat/completions', 'Bearer fallback-key', 'dive-vision-0.8b'],
+  ]);
   fs.writeFileSync('engine','process.exit(2)');
   await assert.rejects(opensky.runTask('failed'),e=> /Shy/.test(e.message) && !/opensky/i.test(e.message));
   assert.doesNotMatch(completionReply('Something went wrong: OpenSky backend exception',false),/opensky/i);

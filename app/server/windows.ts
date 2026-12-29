@@ -16,6 +16,24 @@ export async function windowsScript(script: string, values: Record<string, strin
 
 export const windowsOpen = (url: string) => windowsScript('Start-Process -FilePath $env:BOB_LINK', { BOB_LINK: url });
 
+export async function visibleWindowsApp(request: string) {
+  const name = /^(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(calculator|notepad|paint)(?:\s+app)?[.!?]*$/i.exec(request.trim())?.[1]?.toLowerCase();
+  if (!name) return;
+  const apps: Record<string, { title: string; process: string; pattern: string }> = {
+    calculator: { title: 'Calculator', process: 'CalculatorApp,ApplicationFrameHost', pattern: '^Calculator$' },
+    notepad: { title: 'Notepad', process: 'notepad', pattern: '(?:^| - )Notepad$' },
+    paint: { title: 'Paint', process: 'mspaint', pattern: '(?:^| - )Paint$' },
+  };
+  const app = apps[name];
+  const visible = await windowsScript(`
+    $match = Get-Process -Name ($env:SHY_APP_PROCESSES -split ',') -ErrorAction SilentlyContinue |
+      Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match $env:SHY_APP_TITLE } |
+      Select-Object -First 1
+    if ($match) { 'visible' }
+  `, { SHY_APP_PROCESSES: app.process, SHY_APP_TITLE: app.pattern });
+  return visible === 'visible' ? app.title : undefined;
+}
+
 export function windowsSpeech(file: string, language: string) {
   return windowsScript(`
     Add-Type -AssemblyName System.Speech

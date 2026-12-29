@@ -20,7 +20,8 @@ export function menuItems(s, a, now = Date.now()) {
   const windows = s.windows;
   const builtIn = windows || s.linux ? BRAINS.map(([id, label, info]) => [id, id === 'local' ? 'This PC (private)' : label, info]) : BRAINS;
   const brains = [...builtIn, ['custom', s.customProvider ?? 'Custom endpoint', 'OpenAI-compatible provider'],
-    ['acp', s.acpAgent ?? 'Installed agent…', 'Agent Client Protocol']];
+     ['acp', s.acpAgent ?? 'Installed agent…', 'Agent Client Protocol']];
+  if (s.diveVisionInstalled || s.prefs.provider === 'dive') brains.push(['dive', 'Dive-Vision 0.8B', 'Local model']);
   const p = s.prefs, perms = s.perms;
   const known = Object.values(perms).filter((v) => v !== undefined);
   const granted = known.filter(Boolean).length;

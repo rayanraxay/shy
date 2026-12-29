@@ -18,7 +18,7 @@ import { cloneReady, setSpeechProvider, speakClone, speechProvider, startCloneVo
 import { EMPTY_PROMPTS, cleanWithGroq, type GroqCleanup, type VoicePrompts } from './groq-speech.ts';
 import { complete, localTextModel } from './llm.ts';
 import { looksLikeRomanUrdu, readVoiceSettings, replyLanguageInstruction, requestedVoice, saveVoiceSettings, speechPlan, voiceLocales } from './voice-settings.ts';
-import { windowsOpen } from './windows.ts';
+import { visibleWindowsApp, windowsOpen } from './windows.ts';
 import { desktopErrorMessage, isDirectDesktopTask, isGenericFailure, opensky, unverifiedReply } from './opensky.ts';
 import { asksForScreen, desktopTask, parseAction } from './desktop-tasks.mjs';
 import { approvalMode, browserTab, identity, identityInstruction, identityQuestion, normalizeSpeech, removeShyIntroduction, stopTaskRequest, tabRequest, type TabRequest } from './shy-actions.ts';
@@ -394,18 +394,22 @@ function wantsDesktop(text: string) {
     || /^(?:open|close|launch|switch to|(?:take|capture) (?:a )?screenshot|desktop help)\b/i.test(request);
 }
 
-function selectedDesktopBrain() {
+function selectedDesktopBrain(dive?: CustomProvider) {
   const selected = provider();
   const primaryAgent = selected === 'acp';
   const fallback = fallbackProvider();
   const savedApi = readCustomProvider(HOME);
   const regularApi = savedApi && !isGeminiLive(savedApi.url, savedApi.model) ? savedApi : undefined;
   const configuredApi = selected === 'local' ? installedLocalEndpoint() ?? regularApi : regularApi;
-  const endpoint = !primaryAgent || fallback === 'custom' ? configuredApi : undefined;
+  const endpoint = selected === 'dive' ? dive ?? (fallback === 'custom' ? regularApi : undefined)
+    : primaryAgent ? (fallback === 'dive' ? dive : fallback === 'custom' ? regularApi : undefined)
+    : configuredApi ?? (fallback === 'dive' ? dive : undefined);
+  const fallbackApi = selected === 'dive' && dive && fallback === 'custom' ? regularApi
+    : !primaryAgent && selected !== 'dive' && fallback === 'dive' && endpoint !== dive ? dive : undefined;
   const agent = primaryAgent || fallback === 'acp' ? readAcpProfile(HOME) : undefined;
-  const options = agent || (selected === 'local' && endpoint) || (savedApi && !regularApi) ? {
+  const options = agent || endpoint || selected === 'dive' || (savedApi && !regularApi) ? {
     model: (primaryAgent ? agent?.model : endpoint?.model) || 'shy-desktop-agent',
-    agent, api: endpoint, apiFirst: !primaryAgent && Boolean(endpoint),
+    agent, api: endpoint, fallbackApi, apiFirst: !primaryAgent && Boolean(endpoint),
   } : undefined;
   return { endpoint, agent, options, primaryAgent };
 }
@@ -485,7 +489,8 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
     if (!signal.aborted) osAddAnswer(removeShyIntroduction(result.text));
   } catch (error) {
     if (!signal.aborted) {
-      const endpoint = !usedTool && fallbackProvider() === 'custom' ? readCustomProvider(HOME) : undefined;
+      const endpoint = !usedTool && fallbackProvider() === 'dive' ? await requestDiveVision(signal).catch(() => undefined)
+        : !usedTool && fallbackProvider() === 'custom' ? readCustomProvider(HOME) : undefined;
       const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
       const reply = endpoint && await complete({ endpoint, signal, system: `${identityInstruction} Answer directly and concisely. ${replyLanguageInstruction(replyLanguage, speakingVoice)}${memoryContext()}`,
         messages: [{ role: 'user', content: text }] }).catch(() => undefined);
@@ -494,6 +499,29 @@ async function runAgentChat(text: string, previousTask: string, signal: AbortSig
     }
   } finally {
     if (agentTurn === signal) agentTurn = undefined;
+    if (!signal.aborted) osResetUI();
+  }
+}
+
+async function runDiveChat(text: string, signal: AbortSignal) {
+  osWork('Thinking with Dive Vision…');
+  const { replyLanguage, speakingVoice } = readVoiceSettings(HOME);
+  const request = {
+    system: `${identityInstruction} Answer directly and concisely. ${replyLanguageInstruction(replyLanguage, speakingVoice)}${memoryContext()}`,
+    messages: [{ role: 'user' as const, content: text }],
+    maxTokens: 360,
+  };
+  try {
+    const answer = await complete({ ...request, signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]) });
+    if (!answer.text) throw new Error('Dive Vision did not return an answer.');
+    if (!signal.aborted) osAddAnswer(removeShyIntroduction(answer.text));
+  } catch {
+    if (signal.aborted) return;
+    if (fallbackProvider() === 'acp') { await runAgentChat(text, '', signal); return; }
+    const endpoint = fallbackProvider() === 'custom' ? readCustomProvider(HOME) : undefined;
+    const answer = endpoint && await complete({ ...request, endpoint, signal }).catch(() => undefined);
+    if (!signal.aborted) osAddAnswer(removeShyIntroduction(answer?.text ?? '') || 'Dive Vision couldn’t reply. Check the local model in Settings → Models.');
+  } finally {
     if (!signal.aborted) osResetUI();
   }
 }
@@ -599,7 +627,8 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   const namedControl = WINDOWS && namedScreenControl(text);
   const directDesktop = Boolean(namedControl) || continueDesktop || wantsDesktop(text);
   const screenQuestion = !namedControl && asksAboutScreen(text) && !asksForControlLocation(text) && !asksForScreenCover(text);
-  if (WINDOWS && !namedControl && isDiveVisionQuestion(text) && diveVisionPreference(HOME).enabled) {
+  if (WINDOWS && !namedControl && isDiveVisionQuestion(text)
+      && (selectedProvider === 'dive' || (fallbackProvider() !== 'dive' && diveVisionPreference(HOME).enabled))) {
     localTask = new AbortController();
     const { signal } = localTask;
     osWork('Waiting for screen permission…');
@@ -650,6 +679,18 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
           if (signal.aborted) return;
           if (!osText) osWork('Replying…');
           osAppend(chunk);
+        }).catch(async error => {
+          if (signal.aborted || osText || fallbackProvider() !== 'dive') throw error;
+          osWork('Switching to local Dive Vision…');
+          const endpoint = await requestDiveVision(signal);
+          const reply = await complete({
+            endpoint, system, maxTokens: 300,
+            messages: [{ role: 'user', content: frame
+              ? [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${frame}` } }, { type: 'text', text }]
+              : text }],
+            signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
+          });
+          return removeShyIntroduction(reply.text) || 'Dive Vision did not return a reply.';
         });
       }).then(reply => {
         if (signal.aborted) return;
@@ -660,11 +701,16 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
       }).finally(() => { if (!signal.aborted) osResetUI(); });
       return;
     }
-    if (fallbackProvider() !== 'acp' || !readAcpProfile(HOME)) {
+    if (fallbackProvider() !== 'dive' && (fallbackProvider() !== 'acp' || !readAcpProfile(HOME))) {
     osAddAnswer('To have Shy do this on your screen, choose an installed vision agent under Settings → Models → Fallback brain.');
       osResetUI();
       return;
     }
+  }
+  if (selectedProvider === 'dive' && !directDesktop) {
+    localTask = new AbortController();
+    void runDiveChat(text, localTask.signal);
+    return;
   }
   const query = directDesktop ? undefined : searchQuery(text);
   if (query) {
@@ -690,7 +736,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
       void runAgentChat(text, previousTask, localTask.signal);
       return;
     }
-    if (!namedControl && !agent && !endpoint && (WINDOWS || !parseAction(text))) {
+    if (!namedControl && !agent && !endpoint && fallbackProvider() !== 'dive' && (WINDOWS || !parseAction(text))) {
       osAddAnswer('Choose an installed agent or a vision API provider in Settings → Models.');
       osResetUI();
       return;
@@ -728,7 +774,8 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   }
   osWork('Getting ready…');
   const task = new AbortController();
-  if (namedControl) localTask = task;
+  const usesDive = WINDOWS && (selectedProvider === 'dive' || fallbackProvider() === 'dive');
+  if (namedControl || usesDive) localTask = task;
   else engineStart = task;
   const instruction = previousTask
     ? `${text}\n\nPrevious task, for context only: ${JSON.stringify(previousTask)}. Follow the correction. Do not repeat completed actions or treat the previous task as approval.`
@@ -755,10 +802,20 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
         osResetUI();
         return;
       }
-      localTask = undefined;
-      engineStart = task;
     }
-    await opensky.runTask(screenGuidance ? `[Shy read-only screen task]\n${prompt}` : prompt, task.signal, desktopBrain);
+    let brain = desktopBrain;
+    if (usesDive) {
+      osWork('Preparing local Dive Vision…');
+      const local = await requestDiveVision(task.signal).catch(() => undefined);
+      if (task.signal.aborted) return;
+      const configured = selectedDesktopBrain(local);
+      if (!local && !configured.endpoint && !configured.agent) throw new Error('Dive Vision couldn’t start. Check the local model in Settings → Models.');
+      brain = configured.options;
+      desktopEndpoint = configured.endpoint;
+    }
+    localTask = undefined;
+    engineStart = task;
+    await opensky.runTask(screenGuidance ? `[Shy read-only screen task]\n${prompt}` : prompt, task.signal, brain);
   })().catch((error) => {
     if (task.signal.aborted || !osTaskActive) return;
     osAddAnswer(desktopErrorMessage(error));
@@ -890,13 +947,25 @@ function onOpenSkyEvent(ev: Record<string, any>) {
       }
       const answer = String(ev.answer ?? '').trim().replace(/`+/g, '').replace(/\*\*/g, '');
       const verify = ev.verifyResult && ev.usedApi && osStep > 0 && WINDOWS && desktopEndpoint;
-      if (osHasDrawing || verify) {
+      const checkLaunch = WINDOWS && osStep > 0 && /^(?:please\s+)?(?:open|launch|start)\b/i.test(osTaskTitle)
+        && !/^Stopped\b/i.test(answer);
+      if (osHasDrawing || verify || checkLaunch) {
         const task = osTaskTitle;
         localTask = new AbortController();
         const { signal } = localTask;
         osWork('Checking the result…');
         const drawing = osHasDrawing ? waitForOverlayDrawing(osDrawing, signal) : Promise.resolve(true);
-        const result = verify ? verifyDesktopResult(task, signal, verify).catch(() => undefined) : Promise.resolve(answer);
+        const result = (async () => {
+          const app = checkLaunch ? await visibleWindowsApp(task).catch(() => undefined) : undefined;
+          if (app) {
+            const language = readVoiceSettings(HOME).replyLanguage;
+            return language === 'roman-urdu' ? `${app} khul gaya hai.`
+              : language === 'urdu' ? `${app} کھل گیا ہے۔`
+              : language === 'hindi' ? `${app} खुल गया है।`
+              : `${app} is open.`;
+          }
+          return verify ? verifyDesktopResult(task, signal, verify).catch(() => undefined) : answer;
+        })();
         void Promise.all([drawing, result]).then(([visible, checked]) => {
           if (signal.aborted) return;
           const reply = visible ? checked || unverifiedReply(task) : 'The overlay didn’t show the requested drawing.';

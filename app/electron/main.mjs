@@ -628,6 +628,7 @@ function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); if (key =
 async function chooseProvider(id) {
   if (id === 'custom' && !readCustomProvider(BOB_HOME)) return openSettings();
   if (id === 'acp' && !readAcpProfile(BOB_HOME)) return openSettings();
+  if (id === 'dive' && !vision.state().installed) return openSettings();
   if (id === 'local' && local.state().installed) {
     try { await local.start(); }
     catch { return openSettings(); }
@@ -794,6 +795,7 @@ async function openMenu(show) {
     track: now.track ?? null, focusEnds: now.focusEnds ?? 0, prefs, perms: permissions(), windows: WINDOWS, linux: LINUX, talkShortcut,
     customProvider: readCustomProvider(BOB_HOME)?.name,
     acpAgent: readAcpProfile(BOB_HOME)?.name,
+    diveVisionInstalled: vision.state().installed,
   }, ACTIONS)));
 }
 const trayMenu = () => openMenu((m) => tray.popUpContextMenu(m));

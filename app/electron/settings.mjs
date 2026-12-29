@@ -496,6 +496,7 @@ export function providerSettings(home, activate, hooks = {}) {
       provider: prefs.provider,
       fallbackProvider: prefs.fallbackProvider ?? 'none',
       localInstalled: hooks.localModels?.state().installed ?? false,
+      diveVisionInstalled: hooks.diveVision?.state().installed ?? false,
       voice: { speak: prefs.speak === true, muted: prefs.muted === true },
       islandBackground: ISLAND_BACKGROUNDS.includes(prefs.islandBackground) ? prefs.islandBackground : 'solid',
       motion: motionSettings(prefs.motion),
@@ -616,8 +617,10 @@ export function providerSettings(home, activate, hooks = {}) {
     if (savedProfile()) available.push('custom');
     if (readAcpProfile(home)) available.push('acp');
     if (hooks.localModels?.state().installed) available.push('local');
-    if (!available.includes(primary) || !['claude', 'gemini', 'local', 'custom', 'acp'].includes(primary)) return { error: 'Save the provider or agent before choosing it as your primary brain.' };
-    if (fallback !== 'none' && (!['custom', 'acp'].includes(fallback) || fallback === primary || !available.includes(fallback))) return { error: 'Choose a different saved brain as the fallback.' };
+    if (hooks.diveVision?.state().installed) available.push('dive');
+    if (!available.includes(primary) || !['claude', 'gemini', 'local', 'custom', 'acp', 'dive'].includes(primary)
+        || (primary === 'dive' && !hooks.diveVision?.state().installed)) return { error: 'Save or install the model before choosing it as your primary brain.' };
+    if (fallback !== 'none' && (!['custom', 'acp', 'dive'].includes(fallback) || fallback === primary || !available.includes(fallback))) return { error: 'Choose a different saved brain as the fallback.' };
     try {
       return { active: await hooks.setBrainChoices(primary, fallback) };
     } catch {

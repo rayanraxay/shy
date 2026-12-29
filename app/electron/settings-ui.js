@@ -317,13 +317,14 @@ function renderBrainChoices(data) {
   if (savedAgent) options.push([`${savedAgent.name} · Installed agent`, 'acp']);
   if (data.profile) options.push([`${data.profile.name} · API provider`, 'custom']);
   if (data.localInstalled) options.push(['Qwen3-VL 2B · Local model', 'local']);
+  if (data.diveVisionInstalled) options.push(['Dive-Vision 0.8B · Local model', 'dive']);
   const existing = { claude: 'Claude', gemini: 'Gemini', local: 'Local API' }[data.provider];
   if (existing && !options.some(([, id]) => id === data.provider)) options.push([existing, data.provider]);
   fillOptions(primary, options, 'Choose the primary brain');
   primary.value = options.some(([, id]) => id === data.provider) ? data.provider : '';
   primary.disabled = false;
   function filterFallback(value) {
-    const choices = options.filter(([, id]) => id !== primary.value && ['custom', 'acp'].includes(id));
+    const choices = options.filter(([, id]) => id !== primary.value && ['custom', 'acp', 'dive'].includes(id));
     fillOptions(fallback, [['None', 'none'], ...choices]);
     fallback.value = choices.some(([, id]) => id === value) ? value : 'none';
     fallback.disabled = choices.length === 0;
@@ -364,6 +365,7 @@ $('chooseLocalStorage').addEventListener('click', async () => {
 
 let diveVisionPoll;
 let diveVisionBusy = false;
+let diveVisionInstalled;
 async function refreshDiveVision(action) {
   if (diveVisionBusy) return;
   diveVisionBusy = true;
@@ -383,8 +385,10 @@ async function refreshDiveVision(action) {
     enable.disabled = !state.installed || state.installing;
     enable.checked = state.enabled;
     const free = Number.isFinite(state.free) ? `${(state.free / 1e9).toFixed(1)} GB free` : '';
-    const installed = state.installed ? `${state.enabled ? 'Enabled' : 'Disabled'} · llama.cpp installed` : '';
+    const installed = state.installed ? 'Model and llama.cpp installed' : '';
     setStatus('diveVisionStatus', state.error || (state.installing ? state.status : installed) || free, Boolean(state.error));
+    if (diveVisionInstalled !== undefined && diveVisionInstalled !== state.installed) renderBrainChoices(await api.read());
+    diveVisionInstalled = state.installed;
     if (state.installing) diveVisionPoll = setTimeout(refreshDiveVision, 800);
   } catch (error) {
     setStatus('diveVisionStatus', error.message, true);

@@ -173,7 +173,6 @@ export function diveVision(home) {
   function enable(enabled) {
     if (enabled && !state().installed) throw new Error('Install Dive Vision first.');
     save({ ...preference, enabled });
-    if (!enabled) close();
   }
 
   async function install() {
@@ -213,18 +212,18 @@ export function diveVision(home) {
   }
 
   function start() {
-    const { folder, installed, enabled } = state();
-    if (!supported || !installed || !enabled) return Promise.reject(new Error('Enable Dive Vision in Settings → Models.'));
+    const { folder, installed } = state();
+    if (!supported || !installed) return Promise.reject(new Error('Install Dive Vision in Settings → Models → Local models.'));
     if (endpoint && child && child.exitCode === null && !child.killed) return Promise.resolve(endpoint);
     if (starting) return starting;
     starting = (async () => {
       const port = await availablePort();
-      if (preference.folder !== folder || !preference.enabled) throw new Error('Dive Vision was disabled.');
+      if (preference.folder !== folder) throw new Error('Dive Vision storage changed.');
       const apiKey = randomBytes(24).toString('hex');
       const proc = spawn(executable(folder), [
         '--host', loopback, '--port', String(port), '--api-key', apiKey, '--no-webui', '--offline',
         '--model', path.join(folder, weights.name), '--mmproj', path.join(folder, projector.name),
-        '--alias', diveVisionModel, '--ctx-size', '4096', '--parallel', '1',
+        '--alias', diveVisionModel, '--ctx-size', '12288', '--parallel', '1',
         '--n-gpu-layers', '0', '--no-mmproj-offload', '--image-max-tokens', '512',
         '--jinja', '--reasoning', 'off', '--temp', '0.2', '--cache-ram', '0', '--sleep-idle-seconds', '180',
       ], { cwd: path.dirname(executable(folder)), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });

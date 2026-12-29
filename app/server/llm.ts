@@ -8,8 +8,9 @@ import { env, HOME, loadEnv } from './env.ts';   // first, so BOB_PROVIDER in ~/
 import { customEndpoint, readCustomProvider, type CustomProvider } from './custom-provider.ts';
 import { readAcpProfile } from './acp-agent.ts';
 import { geminiLiveReply, isGeminiLive } from './gemini-live.ts';
+import { requestDiveVision } from './dive-vision.ts';
 
-export type Provider = 'claude' | 'gemini' | 'local' | 'custom' | 'acp';
+export type Provider = 'claude' | 'gemini' | 'local' | 'custom' | 'acp' | 'dive';
 export function installedLocalEndpoint(home = HOME): CustomProvider | undefined {
   if (!fs.existsSync(path.join(home, 'local-provider.json'))) return;
   return { name: 'Qwen3-VL 2B', url: 'http://127.0.0.1:11435/v1', model: 'qwen3-vl:2b', apiKey: '' };
@@ -28,19 +29,21 @@ export function localTextModel() {
 let current: Provider = (process.env.BOB_PROVIDER as Provider) || cfg.provider || 'claude';
 
 export const provider = () => current;
-let fallback: 'none' | 'custom' | 'acp' = 'none';
+let fallback: 'none' | 'custom' | 'acp' | 'dive' = 'none';
 export const fallbackProvider = () => fallback;
 export function setFallback(value: unknown) {
-  if (value === 'none' || value === 'custom' || value === 'acp') fallback = value;
+  if (value === 'none' || value === 'custom' || value === 'acp' || (value === 'dive' && process.platform === 'win32')) fallback = value;
 }
 /** The tray's Thinks with menu (POST /model). */
 export function setProvider(p: string) {
   if (p === 'claude' || p === 'gemini' || p === 'local' || p === 'custom' || (p === 'acp' && readAcpProfile(HOME))) current = p;
+  if (p === 'dive' && process.platform === 'win32') current = p;
   return current;
 }
 
 /** fast: chat, dictation, the risk check and his hands' first try. strong: his hands when the fast one stalls. */
 export function models(): { fast: string; strong: string } {
+  if (current === 'dive') return { fast: 'dive-vision-0.8b', strong: 'dive-vision-0.8b' };
   if (current === 'local' && installedLocalEndpoint()) return { fast: 'qwen3-vl:2b', strong: 'qwen3-vl:2b' };
   if (current === 'custom' || current === 'acp') {
     const model = readCustomProvider(HOME)?.model;
@@ -53,7 +56,7 @@ export function models(): { fast: string; strong: string } {
   return { fast: process.env.BOB_HANDS_MODEL ?? 'claude-haiku-5-5', strong: 'claude-sonnet-5-5' };
 }
 
-export const NAME: Record<Provider, string> = { claude: 'Claude', gemini: 'Gemini', local: 'your local model', custom: 'your custom endpoint', acp: 'your installed agent' };
+export const NAME: Record<Provider, string> = { claude: 'Claude', gemini: 'Gemini', local: 'your local model', custom: 'your custom endpoint', acp: 'your installed agent', dive: 'Dive Vision' };
 
 /** A failure worth saying out loud, in one sentence for the bubble. */
 export class LLMError extends Error {}
@@ -85,7 +88,8 @@ export async function complete(req: { model?: string; system: string; messages: 
   loadEnv();
   const gemini = current === 'gemini';
   const useCustom = Boolean(req.endpoint) || current === 'custom' || current === 'acp';
-  const custom = req.endpoint ?? (useCustom ? readCustomProvider(HOME) : current === 'local' ? installedLocalEndpoint() : undefined);
+  const custom = req.endpoint ?? (current === 'dive' ? await requestDiveVision(req.signal ?? AbortSignal.timeout(35_000))
+    : useCustom ? readCustomProvider(HOME) : current === 'local' ? installedLocalEndpoint() : undefined);
   if (useCustom && !custom) throw new LLMError('Choose an API provider in Settings → Models for this task.');
   const base = gemini ? 'https://generativelanguage.googleapis.com/v1beta/openai/' : (process.env.BOB_LOCAL_URL ?? cfg.local?.url ?? 'http://localhost:11434/v1/');
   const key = custom ? custom.apiKey : gemini ? env('GEMINI_API_KEY') ?? env('GOOGLE_API_KEY') : env('LOCAL_API_KEY') ?? 'local';

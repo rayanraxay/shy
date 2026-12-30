@@ -24,7 +24,7 @@ import { asksForScreen, desktopTask, parseAction } from './desktop-tasks.mjs';
 import { approvalMode, browserTab, identity, identityInstruction, identityQuestion, normalizeSpeech, removeShyIntroduction, stopTaskRequest, tabRequest, type TabRequest } from './shy-actions.ts';
 import { randomUUID } from 'node:crypto';
 import { needsEnglishSearch, searchQuery, searchWeb } from './web-search.ts';
-import { drawingRequest, composeDrawing } from './drawing.ts';
+import { canvasDrawingRequest, drawingRequest, composeDrawing } from './drawing.ts';
 import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, waitForOverlayDrawing, withOverlayContext } from './overlay-memory.ts';
 import { agentEnvironment, HOME } from './env.ts';
 import { configuredAcpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
@@ -159,6 +159,7 @@ function osProgressText(raw: string): string | null {
     case 'press': return control ? `Pressing ${control}…` : 'Pressing a control…';
     case 'scroll': return 'Scrolling…';
     case 'drag_controls': case 'drag': return 'Dragging…';
+    case 'draw_strokes': return 'Drawing on the app canvas…';
     case 'hover': return 'Hovering…';
     case 'click_hold': return 'Holding the mouse button…';
     case 'chess_move': return 'Checking the chess move…';
@@ -224,6 +225,7 @@ function osConfirmQuestion(raw: string): string {
     }
     case 'open': action = `Open ${String(args.target ?? '').replace(/^['"]|['"]$/g, '')}`; break;
     case 'drag': action = 'Drag on screen'; break;
+    case 'draw_strokes': return 'Draw these strokes in the active app?';
     case 'drag_controls': action = `Drag ${control || `control #${args.element}`} to control #${args.destination}`; break;
     case 'scroll': action = 'Scroll the screen'; break;
   }
@@ -625,9 +627,10 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   }
   const selectedProvider = provider();
   const namedControl = WINDOWS && namedScreenControl(text);
-  const directDesktop = Boolean(namedControl) || continueDesktop || wantsDesktop(text);
+  const canvas = canvasDrawingRequest(text);
+  const directDesktop = Boolean(namedControl || canvas) || continueDesktop || wantsDesktop(text);
   const screenQuestion = !namedControl && asksAboutScreen(text) && !asksForControlLocation(text) && !asksForScreenCover(text);
-  if (WINDOWS && !namedControl && isDiveVisionQuestion(text)
+  if (WINDOWS && !canvas && !namedControl && isDiveVisionQuestion(text)
       && (selectedProvider === 'dive' || (fallbackProvider() !== 'dive' && diveVisionPreference(HOME).enabled))) {
     localTask = new AbortController();
     const { signal } = localTask;
@@ -780,7 +783,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   const instruction = previousTask
     ? `${text}\n\nPrevious task, for context only: ${JSON.stringify(previousTask)}. Follow the correction. Do not repeat completed actions or treat the previous task as approval.`
     : text;
-  const screenGuidance = namedControl || asksForControlLocation(text)
+  const screenGuidance = canvas ? '' : namedControl || asksForControlLocation(text)
     ? '\nInspect the current screen and use point at the visible control; Shy turns the point into an arrow. Do not click.'
     : asksForScreenCover(text) ? '\nUse annotate with shape box over the exact requested region. Shy makes it an opaque visual cover. Do not click or touch the underlying app.'
     : asksAboutScreen(text) ? '\nLook at the screen and answer briefly. Do not interact with the underlying app.' : '';
@@ -815,7 +818,8 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     }
     localTask = undefined;
     engineStart = task;
-    await opensky.runTask(screenGuidance ? `[Shy read-only screen task]\n${prompt}` : prompt, task.signal, brain);
+    const taskPrompt = canvas ? `[Shy canvas task]\n${prompt}` : screenGuidance ? `[Shy read-only screen task]\n${prompt}` : prompt;
+    await opensky.runTask(taskPrompt, task.signal, brain);
   })().catch((error) => {
     if (task.signal.aborted || !osTaskActive) return;
     osAddAnswer(desktopErrorMessage(error));

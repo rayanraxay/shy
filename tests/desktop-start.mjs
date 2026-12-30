@@ -20,7 +20,14 @@ test('Windows startup waits for readiness, never sends cancelled work, and shows
     process.chdir(cwd);
     fs.rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:75});
   });
-  const {opensky,completionReply,completionOutcome,unverifiedReply,isGenericFailure,applyDesktopIdentity} = await import('../app/server/opensky.ts');
+  const {opensky,completionReply,completionOutcome,unverifiedReply,isGenericFailure,applyDesktopIdentity,hasPostActionScreen} = await import('../app/server/opensky.ts');
+  const observed = name => [
+    { role:'assistant', tool_calls:[{ id:'a1', function:{ name } }] },
+    { role:'tool', tool_call_id:'a1', content:'Input sent.' },
+    { role:'user', content:[{ type:'image_url', image_url:{ url:'fixture' } }] },
+  ];
+  assert.equal(hasPostActionScreen(observed('open'), false, new Set(), true), false);
+  assert.equal(hasPostActionScreen(observed('draw_strokes'), false, new Set(), true), true);
   assert.equal(unverifiedReply('Please open Downloads.'),'I couldn’t open Downloads.');
   assert.equal(unverifiedReply('Can you type "my secret" into the password field?'),'I couldn’t type into the password field.');
   assert.doesNotMatch(unverifiedReply('type "my secret"'),/my secret/);

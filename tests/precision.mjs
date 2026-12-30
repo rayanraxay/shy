@@ -33,7 +33,24 @@ test('explicit typing coordinates are never inserted as text', () => {
 
 test('literal overlay requests stay local and preserve punctuation', async () => {
   process.env.BOB_HOME = fileURLToPath(new URL('./fixtures/',import.meta.url));
-  const {drawingRequest} = await import('../app/server/drawing.ts');
+  const {canvasDrawingRequest, drawingRequest} = await import('../app/server/drawing.ts');
+  for (const [request, app] of [
+    ['Draw a blue rectangle in MS Paint', 'paint'],
+    ['In MS Paint, draw one dark line on the blank canvas', 'paint'],
+    ['Draw a line in MS Paint. Do not save it.', 'paint'],
+    ['Draw one line in the middle of the blank MS Paint canvas in the currently open test document.', 'paint'],
+    ['Draw a house in exclai drw', 'excalidraw'],
+    ['Open Excalidraw and draw a flowchart', 'excalidraw'],
+    ['Sketch a flowchart in the current app', 'canvas'],
+    ['Draw a box on the canvas in Paint', 'paint'],
+    ['Paint mein ek circle bana do', 'paint'],
+  ]) {
+    assert.equal(canvasDrawingRequest(request), app, request);
+    assert.equal(drawingRequest(request), null, request);
+  }
+  assert.equal(canvasDrawingRequest('What did you draw in Paint?'), undefined);
+  assert.equal(canvasDrawingRequest("Don't draw anything in Paint."), undefined);
+  assert.equal(canvasDrawingRequest('Draw a blue arrow on the overlay next to Paint'), undefined);
   for (const [input,area,text] of [
     ['write on the overlay: Look at this!', 'auto','Look at this!'],
     ['write “Open file: 3” on the top right of the screen','top-right','Open file: 3'],

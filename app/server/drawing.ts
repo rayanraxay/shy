@@ -32,8 +32,24 @@ function placementFor(request: string) {
   };
 }
 
+export function canvasDrawingRequest(text: string) {
+  const request = text.trim().replace(/^(?:(?:hey|shy|please|can you|could you|would you)[,\s]+)+/i, '');
+  const instruction = request.replace(/^(?:in|inside|on|using)\s+[^,\r\n]{1,110},\s*/i, '');
+  const drawing = /^(?:draw|sketch|illustrate|paint|diagram|(?:make|create)\s+(?:an?\s+)?(?:diagram|flowchart|drawing))\b/i.test(instruction)
+    || /^(?:in|inside|on|using)\s+.{1,80}?\s+(?:draw|sketch|illustrate)\b/i.test(instruction);
+  const openAndDraw = /^(?:open|launch|switch to)\b.{1,100}\b(?:and|then)\s+(?:draw|sketch|illustrate|paint)\b/i.test(request);
+  const dictatedDrawing = /\b(?:bana(?:\s+(?:do|dein|karo))?|banao|khincho)\s*[.!?]*$|(?:بنا (?:دو|دیں)|بناؤ|کھینچو)[۔؟.!?]*$/iu.test(request);
+  if ((!drawing && !openAndDraw && !dictatedDrawing)
+      || /\b(?:do not|don't)\s+(?:draw|sketch|illustrate|paint)\b|\b(?:mat|nahin)\s+(?:bana|khincho)\b|(?:مت|نہ)\s+(?:بنا|کھینچ)/iu.test(request)) return;
+  if (/\b(?:draw|sketch|illustrate)\s+(?:on\s+)?(?:the\s+)?overlay\b|\b(?:on|in)\s+(?:Shy['’]s|the|my)\s+overlay\b/i.test(text)) return;
+  if (/\b(?:mspaint|(?:ms|microsoft)\s+paint)\b|\b(?:in|into|inside|on|using|with|open|launch)\s+(?:my\s+|the\s+)?paint\b|\bpaint\s+(?:mein|me|par|pe)\b/i.test(text)) return 'paint';
+  if (/\b(?:excalidraw|excali\s*(?:draw|drw)|exclai\s*(?:draw|drw)|excalidraw\.com)\b/i.test(text)) return 'excalidraw';
+  if (/\b(?:in|into|inside|on)\s+(?:(?:my|the|this|current|active|open|blank)\s+)*(?:canvas|whiteboard|drawing app|app|figma|miro|krita|inkscape|draw\.io|diagrams\.net|photoshop|blender|powerpoint)\b/i.test(text)) return 'canvas';
+}
+
 export function drawingRequest(input: string) {
   const text = input.replace(/^(?:(?:hey|shy|please|can you|could you)[,\s]+)+/i, '').trim();
+  if (canvasDrawingRequest(text)) return null;
   if (/^(?:clear|remove|erase|clean up|clean|wipe) (?:(?:all|the|your) )*(?:overlay|drawings|annotations|screen marks|everything on the overlay)[.!]?$/i.test(text)) return { clear:true };
   const tint = /^(?:change|set|make) (?:the |your )?(?:on[- ]screen |overlay )?text (?:colou?r )?(?:to )?(#[a-f0-9]{3,8}|[a-z]+)[.!]?$/i.exec(text);
   if (tint) return {style:{color:tint[1]}};

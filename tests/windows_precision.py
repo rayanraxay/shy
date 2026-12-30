@@ -65,6 +65,25 @@ class Precision(unittest.TestCase):
         explicit = Config(provider="openrouter", base_url="https://example.test/v1", model="qwen3.5-omni-flash", coordinates="pixels")
         self.assertFalse(explicit.relative_coordinates())
 
+    def test_draw_strokes_requires_canvas_mode_and_releases_on_takeover(self):
+        paths = {"paths": [[[50, 50], [70, 50], [70, 70]]]}
+        self.assertFalse(self.box.call("draw_strokes", paths).ok)
+        self.box.shy_canvas = True
+        namespace = sky.tools.ToolBox.call.__globals__
+        with patch.dict(namespace, {"foreground_target": lambda x, y: 42}):
+            self.assertFalse(self.box.call("draw_strokes", {"paths": [[[0, 0], [9000, 0]]]}).ok)
+            self.assertEqual(self.events, [])
+            self.assertTrue(self.box.call("draw_strokes", paths).ok)
+            self.assertEqual([e[0] for e in self.events], [actions._LEFTDOWN, actions._LEFTUP])
+            self.assertEqual(self.events[0][1], (-1500, 110))
+            self.assertEqual(self.events[1][1], (-1460, 150))
+            self.assertEqual(self.pos, (15, 19))
+            self.events.clear()
+            with patch("time.sleep", lambda _: setattr(self, "pos", (900, 900))):
+                with self.assertRaises(RuntimeError):
+                    self.box.call("draw_strokes", paths)
+            self.assertEqual([e[0] for e in self.events], [actions._LEFTDOWN, actions._LEFTUP])
+
     def test_screen_question_cannot_dispatch_a_click(self):
         call = NS(function=NS(name="click"))
         task = NS(shy_read_only=True, toolbox=self.box)

@@ -74,6 +74,12 @@ new_tools = [
               {"element": control_id, "shape": {"type": "string", "enum": ["box", "circle", "highlight"]},
                "color": {"type": "string"}}, ["element", "shape"]),
     tools._fn("hover", "Move the real pointer to the target briefly to reveal a hover state.", point, ["x", "y"]),
+    tools._fn("draw_strokes", "Draw connected paths using the app's already selected pen or pencil. Supply only points inside the visible canvas, in the same units as drag.",
+              {"paths": {"type": "array", "minItems": 1, "maxItems": 12,
+                         "items": {"type": "array", "minItems": 2, "maxItems": 48,
+                                   "items": {"type": "array", "minItems": 2, "maxItems": 2,
+                                             "items": {"type": "number"}}}}},
+              ["paths"]),
     tools._fn("click_hold", "Hold the left button briefly, then always release it. Use drag for a hold-and-move.",
               {**point, "seconds": {"type": "number", "minimum": min_hold_seconds, "maximum": max_hold_seconds}}, ["x", "y", "seconds"]),
     tools._fn("chess_move", "Move a chess piece between square centers. Give the exact playable board edges, board orientation, and verified legal squares. Use clicks first, or drag only if the board requires it.",
@@ -85,21 +91,24 @@ new_tools = [
 ]
 tools.SCHEMAS.extend(new_tools)
 tools.RELATIVE_SCHEMAS.extend(tools._relative(new_tools))
-control_names = {"hover", "click_hold", "chess_move", "drag_controls"}
+control_names = {"hover", "click_hold", "chess_move", "drag_controls", "draw_strokes"}
 pointer_actions = {"click", "double_click", "right_click", "drag", "scroll", "hover", "click_hold"}
 safety.ACTION_TOOLS = {*safety.ACTION_TOOLS, *control_names}
 
 
 def schemas(toolbox):
     available = original_schemas(toolbox)
-    if toolbox.reader:
-        return available
-    return [s for s in available if s["function"]["name"] not in {"drag_controls", "mark_control"}]
+    hidden = set() if toolbox.reader else {"drag_controls", "mark_control"}
+    if not getattr(toolbox, "shy_canvas", False):
+        hidden.add("draw_strokes")
+    return [s for s in available if s["function"]["name"] not in hidden]
 
 
 def review(name, args, confirm_all, control=None):
     if name not in safety.ACTION_TOOLS:
         return False
+    if name == "draw_strokes":
+        return True
     try:
         config = json.loads(approval_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -361,6 +370,72 @@ def guard_attempt(toolbox, fresh, points):
     return None
 
 
+def draw_strokes(toolbox, args):
+    if not getattr(toolbox, "shy_canvas", False) or toolbox.last is None:
+        return failed("Inspect the drawing app before drawing a stroke.")
+    paths = args.get("paths")
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 12:
+        return failed("Supply between one and twelve paths.")
+    shot = toolbox.last
+    width, height = (1000, 1000) if toolbox.relative else (shot.width, shot.height)
+    screen_paths = []
+    for path in paths:
+        if not isinstance(path, list) or not 2 <= len(path) <= 48:
+            return failed("Each path needs between two and forty-eight points.")
+        pixels = []
+        for point in path:
+            if (not isinstance(point, list) or len(point) != 2
+                    or any(type(v) not in (int, float) for v in point)
+                    or not (0 <= point[0] < width and 0 <= point[1] < height)):
+                return failed("A stroke point is outside the current screenshot.")
+            pixels.append((point[0] * shot.width / width, point[1] * shot.height / height))
+        if all(point == pixels[0] for point in pixels):
+            return failed("The stroke needs at least two distinct points.")
+        screen_paths.append(pixels)
+    fresh = toolbox._capture()
+    if not same_view(shot, fresh) or any(target_changed(shot, fresh, *point) for path in screen_paths for point in path):
+        toolbox.last = fresh
+        return failed("The canvas changed before painting. No stroke was sent.", fresh)
+    physical_paths = []
+    for path in screen_paths:
+        points = [(round(shot.left + x * shot.scale), round(shot.top + y * shot.scale)) for x, y in path]
+        samples = [points[0]]
+        for start, end in zip(points, points[1:]):
+            n = max(1, math.ceil(math.dist(start, end) / 14))
+            if len(samples) + n > 240:
+                return failed("The stroke is too long. Draw it in smaller sections.")
+            samples.extend(tuple(round(a + (b - a) * i / n) for a, b in zip(start, end)) for i in range(1, n + 1))
+        physical_paths.append(samples)
+    target = foreground_target(*physical_paths[0][0])
+    if not target or sum(map(len, physical_paths)) > 360 or any(foreground_target(*point) != target for path in physical_paths for point in path):
+        return failed("The drawing must fit inside one visible canvas window.")
+    previous = current = actions._bob_get_pos()
+    try:
+        for path in physical_paths:
+            check_pointer_owner(current)
+            if foreground_target(*path[0]) != target:
+                raise RuntimeError("The canvas is no longer in front.")
+            current = path[0]
+            land(current)
+            actions._bob_mouse(actions._LEFTDOWN)
+            try:
+                time.sleep(.035)
+                for point in path[1:]:
+                    check_pointer_owner(current)
+                    if foreground_target(*point) != target:
+                        raise RuntimeError("The canvas is no longer in front.")
+                    current = point
+                    land(current)
+                    time.sleep(.012)
+                actions._bob_notify("move", *current)
+            finally:
+                actions._bob_mouse(actions._LEFTUP)
+    finally:
+        if still_at(current):
+            actions._bob_set_pos(*previous)
+    return tools.ToolResult("Stroke input sent. Check the resulting canvas.", acted=True, screenshot=toolbox.look())
+
+
 def focused_field(reader, element, point):
     if element is not None:
         live = element.live
@@ -545,6 +620,8 @@ def call(toolbox, name, args):
         return failed("Input skipped because an earlier target changed. Inspect the new screenshot first.")
     if name in {"drag_controls", "mark_control"}:
         return control_action(toolbox, name, args)
+    if name == "draw_strokes":
+        return draw_strokes(toolbox, args)
     if name in pointer_actions:
         not_ready = check_pointer_target(toolbox, name, args)
         if not_ready is not None:
@@ -624,6 +701,9 @@ def record(task, turn, replies):
 
 def run(task, user_text, *args, **kwargs):
     marker = "[Shy read-only screen task]\n"
+    canvas_marker = "[Shy canvas task]\n"
+    task.toolbox.shy_canvas = user_text.startswith(canvas_marker)
+    user_text = user_text.removeprefix(canvas_marker)
     task.shy_read_only = user_text.startswith(marker)
     if task.shy_read_only:
         user_text = user_text.removeprefix(marker)
@@ -634,6 +714,7 @@ def run(task, user_text, *args, **kwargs):
         return original_run(task, user_text, *args, **kwargs)
     finally:
         task.shy_read_only = False
+        task.toolbox.shy_canvas = False
         task.toolbox.shy_attempt = task.toolbox.shy_click = None
 
 
@@ -645,12 +726,16 @@ def steer(task, text):
 def run_call(task, tool_call):
     token = current_task.set(task)
     try:
+        if getattr(task.toolbox, "shy_canvas", False) and tool_call.function.name in {"point", "annotate", "mark_control", "clear_annotations"}:
+            return failed("Draw in the requested app using its canvas tools.")
         if getattr(task, "shy_read_only", False) and tool_call.function.name not in {
             "look", "screenshot", "list_controls", "point", "annotate", "mark_control",
         }:
             return tools.ToolResult("This is a screen question. Inspect the screen or use the overlay without sending input.", ok=False)
         if getattr(task.toolbox, "shy_target_stale", False) and tool_call.function.name in safety.ACTION_TOOLS:
             return failed("Previous action was declined or failed. Check the screen before continuing.")
+        if tool_call.function.name == "draw_strokes" and not getattr(task.toolbox, "shy_canvas", False):
+            return failed("Stroke input is only available for an explicit canvas drawing request.")
         result = original_run_call(task, tool_call)
         if not result.ok and tool_call.function.name in safety.ACTION_TOOLS:
             task.toolbox.shy_target_stale = True

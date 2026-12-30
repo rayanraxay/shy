@@ -16,6 +16,25 @@ export async function windowsScript(script: string, values: Record<string, strin
 
 export const windowsOpen = (url: string) => windowsScript('Start-Process -FilePath $env:BOB_LINK', { BOB_LINK: url });
 
+export async function foregroundDrawingApp() {
+  const name = await windowsScript(`
+    Add-Type 'using System; using System.Runtime.InteropServices; public static class ShyCanvasWindow {
+      [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+      [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    }'
+    $window = [ShyCanvasWindow]::GetForegroundWindow()
+    if ($window -eq [IntPtr]::Zero) { return }
+    [uint32]$processId = 0
+    [void][ShyCanvasWindow]::GetWindowThreadProcessId($window, [ref]$processId)
+    $app = Get-Process -Id $processId -ErrorAction SilentlyContinue
+    if ($app.ProcessName -eq 'mspaint') { 'paint' }
+    elseif ($app.MainWindowTitle -match '\\bExcalidraw\\b') { 'excalidraw' }
+    elseif ($app.ProcessName -in @('krita','inkscape','blender','photoshop') -or
+        $app.MainWindowTitle -match '\\b(?:Figma|Miro|diagrams\\.net|draw\\.io)\\b') { 'canvas' }
+  `);
+  if (name === 'paint' || name === 'excalidraw' || name === 'canvas') return name;
+}
+
 export async function visibleWindowsApp(request: string) {
   const name = /^(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(calculator|notepad|paint)(?:\s+app)?[.!?]*$/i.exec(request.trim())?.[1]?.toLowerCase();
   if (!name) return;

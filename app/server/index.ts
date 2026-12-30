@@ -18,13 +18,13 @@ import { cloneReady, setSpeechProvider, speakClone, speechProvider, startCloneVo
 import { EMPTY_PROMPTS, cleanWithGroq, type GroqCleanup, type VoicePrompts } from './groq-speech.ts';
 import { complete, localTextModel } from './llm.ts';
 import { looksLikeRomanUrdu, readVoiceSettings, replyLanguageInstruction, requestedVoice, saveVoiceSettings, speechPlan, voiceLocales } from './voice-settings.ts';
-import { visibleWindowsApp, windowsOpen } from './windows.ts';
+import { foregroundDrawingApp, visibleWindowsApp, windowsOpen } from './windows.ts';
 import { desktopErrorMessage, isDirectDesktopTask, isGenericFailure, opensky, unverifiedReply } from './opensky.ts';
 import { asksForScreen, desktopTask, parseAction } from './desktop-tasks.mjs';
 import { approvalMode, browserTab, identity, identityInstruction, identityQuestion, normalizeSpeech, removeShyIntroduction, stopTaskRequest, tabRequest, type TabRequest } from './shy-actions.ts';
 import { randomUUID } from 'node:crypto';
 import { needsEnglishSearch, searchQuery, searchWeb } from './web-search.ts';
-import { canvasDrawingRequest, drawingRequest, composeDrawing } from './drawing.ts';
+import { canvasDrawingRequest, drawingRequest, composeDrawing, prefersCurrentCanvas } from './drawing.ts';
 import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, waitForOverlayDrawing, withOverlayContext } from './overlay-memory.ts';
 import { agentEnvironment, HOME } from './env.ts';
 import { configuredAcpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
@@ -528,7 +528,7 @@ async function runDiveChat(text: string, signal: AbortSignal) {
   }
 }
 
-function osBeginTask(text: string, voice = false, previousTask = '', continueDesktop = false) {
+function osBeginTask(text: string, voice = false, previousTask = '', continueDesktop = false, activeCanvas?: ReturnType<typeof canvasDrawingRequest>) {
   if (lastScreenAnswerDrawing) {
     broadcastCursor({ op: 'clearGuides', drawing: lastScreenAnswerDrawing });
     lastScreenAnswerDrawing = '';
@@ -599,7 +599,7 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     void closeTab(tab, localTask);
     return;
   }
-  const drawing = WINDOWS && !asksForScreenCover(text) ? drawingRequest(text) : null;
+  const drawing = WINDOWS && !activeCanvas && !asksForScreenCover(text) ? drawingRequest(text) : null;
   if (drawing) {
     if (drawing.style) {
       broadcastCursor({op:'style',...drawing.style});
@@ -610,9 +610,18 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     localTask = new AbortController();
     const {signal} = localTask;
     osWork('Drawing…');
-    const work = drawing.marks ? Promise.resolve(drawing.marks) : composeDrawing(withOverlayContext(drawing.prompt!), signal);
-    work.then(async marks => {
+    const work = (async () => {
+      const app = prefersCurrentCanvas(text) ? await foregroundDrawingApp().catch(() => undefined) : undefined;
       if (signal.aborted) return;
+      if (app) {
+        localTask = undefined;
+        osBeginTask(text, voice, previousTask, true, app);
+        return;
+      }
+      return drawing.marks ?? composeDrawing(withOverlayContext(drawing.prompt!), signal);
+    })();
+    work.then(async marks => {
+      if (signal.aborted || !marks) return;
       if (!cursorClients.size) osAddAnswer('The drawing overlay is disconnected.');
       else {
         broadcastCursor({op:'scene', marks, placement:drawing.placement, drawing:osDrawing});
@@ -621,13 +630,13 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
           : 'The overlay didn’t show the drawing.');
       }
     }).catch(() => {
-      if (!signal.aborted) osAddAnswer('I couldn’t prepare that drawing. Try a shorter description or check your model settings.');
-    }).finally(() => { if (!signal.aborted) osResetUI(); });
+      if (!signal.aborted) osAddAnswer('The selected model didn’t return a usable overlay drawing. You can ask me to draw in Paint or Excalidraw instead.');
+    }).finally(() => { if (!signal.aborted && localTask?.signal === signal) osResetUI(); });
     return;
   }
   const selectedProvider = provider();
   const namedControl = WINDOWS && namedScreenControl(text);
-  const canvas = canvasDrawingRequest(text);
+  const canvas = activeCanvas || canvasDrawingRequest(text);
   const directDesktop = Boolean(namedControl || canvas) || continueDesktop || wantsDesktop(text);
   const screenQuestion = !namedControl && asksAboutScreen(text) && !asksForControlLocation(text) && !asksForScreenCover(text);
   if (WINDOWS && !canvas && !namedControl && isDiveVisionQuestion(text)
@@ -787,7 +796,8 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
     ? '\nInspect the current screen and use point at the visible control; Shy turns the point into an arrow. Do not click.'
     : asksForScreenCover(text) ? '\nUse annotate with shape box over the exact requested region. Shy makes it an opaque visual cover. Do not click or touch the underlying app.'
     : asksAboutScreen(text) ? '\nLook at the screen and answer briefly. Do not interact with the underlying app.' : '';
-  const prompt = withOverlayContext(instruction + screenGuidance);
+  const canvasHint = activeCanvas ? `\nUse the currently open ${activeCanvas === 'paint' ? 'MS Paint' : activeCanvas === 'excalidraw' ? 'Excalidraw' : 'drawing app'} canvas.` : '';
+  const prompt = withOverlayContext(instruction + screenGuidance + canvasHint);
   void (async () => {
     if (namedControl) {
       const control = await locateWithBuaDive(namedControl, task.signal).catch(() => undefined);

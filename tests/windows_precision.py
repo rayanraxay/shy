@@ -75,6 +75,7 @@ class Precision(unittest.TestCase):
             self.assertEqual(self.events, [])
             self.assertTrue(self.box.call("draw_strokes", paths).ok)
             self.assertEqual([e[0] for e in self.events], [actions._LEFTDOWN, actions._LEFTUP])
+
             self.assertEqual(self.events[0][1], (-1500, 110))
             self.assertEqual(self.events[1][1], (-1460, 150))
             self.assertEqual(self.pos, (15, 19))
@@ -83,6 +84,13 @@ class Precision(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     self.box.call("draw_strokes", paths)
             self.assertEqual([e[0] for e in self.events], [actions._LEFTDOWN, actions._LEFTUP])
+
+    def test_existing_canvas_cannot_open_a_different_tab(self):
+        task = NS(toolbox=NS(shy_canvas=True, shy_existing_canvas=True))
+        call = NS(function=NS(name="open"))
+        result = sky.agent.Agent._run_call(task, call)
+        self.assertFalse(result.ok)
+        self.assertIn("already-open canvas", result.text)
 
     def test_screen_question_cannot_dispatch_a_click(self):
         call = NS(function=NS(name="click"))

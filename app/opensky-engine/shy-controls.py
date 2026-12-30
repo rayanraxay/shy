@@ -704,6 +704,8 @@ def run(task, user_text, *args, **kwargs):
     canvas_marker = "[Shy canvas task]\n"
     task.toolbox.shy_canvas = user_text.startswith(canvas_marker)
     user_text = user_text.removeprefix(canvas_marker)
+    task.toolbox.shy_existing_canvas = task.toolbox.shy_canvas and bool(
+        re.search(r"\b(?:currently open|already open|keep .* open|use the open)\b", user_text, re.IGNORECASE))
     task.shy_read_only = user_text.startswith(marker)
     if task.shy_read_only:
         user_text = user_text.removeprefix(marker)
@@ -715,6 +717,7 @@ def run(task, user_text, *args, **kwargs):
     finally:
         task.shy_read_only = False
         task.toolbox.shy_canvas = False
+        task.toolbox.shy_existing_canvas = False
         task.toolbox.shy_attempt = task.toolbox.shy_click = None
 
 
@@ -728,6 +731,8 @@ def run_call(task, tool_call):
     try:
         if getattr(task.toolbox, "shy_canvas", False) and tool_call.function.name in {"point", "annotate", "mark_control", "clear_annotations"}:
             return failed("Draw in the requested app using its canvas tools.")
+        if getattr(task.toolbox, "shy_existing_canvas", False) and tool_call.function.name == "open":
+            return failed("Use the already-open canvas. Do not navigate to a new window or tab.")
         if getattr(task, "shy_read_only", False) and tool_call.function.name not in {
             "look", "screenshot", "list_controls", "point", "annotate", "mark_control",
         }:

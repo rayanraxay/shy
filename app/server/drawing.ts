@@ -47,6 +47,12 @@ export function canvasDrawingRequest(text: string) {
   if (/\b(?:in|into|inside|on)\s+(?:(?:my|the|this|current|active|open|blank)\s+)*(?:canvas|whiteboard|drawing app|app|figma|miro|krita|inkscape|draw\.io|diagrams\.net|photoshop|blender|powerpoint)\b/i.test(text)) return 'canvas';
 }
 
+export function prefersCurrentCanvas(text: string) {
+  const request = text.trim().replace(/^(?:(?:hey|shy|please|can you|could you|would you)[,\s]+)+/i, '');
+  return /^(?:draw|sketch|illustrate|paint|diagram|(?:make|create)\s+(?:an?\s+)?(?:diagram|flowchart|drawing))\b/i.test(request)
+    && !/\b(?:overlay|(?:on|at)\s+(?:the |my )?screen|(?:under|at|next to) (?:the |my )?(?:pointer|cursor))\b/i.test(request);
+}
+
 export function drawingRequest(input: string) {
   const text = input.replace(/^(?:(?:hey|shy|please|can you|could you)[,\s]+)+/i, '').trim();
   if (canvasDrawingRequest(text)) return null;

@@ -33,7 +33,7 @@ test('explicit typing coordinates are never inserted as text', () => {
 
 test('literal overlay requests stay local and preserve punctuation', async () => {
   process.env.BOB_HOME = fileURLToPath(new URL('./fixtures/',import.meta.url));
-  const {canvasDrawingRequest, drawingRequest} = await import('../app/server/drawing.ts');
+  const {canvasDrawingRequest, drawingRequest, prefersCurrentCanvas} = await import('../app/server/drawing.ts');
   for (const [request, app] of [
     ['Draw a blue rectangle in MS Paint', 'paint'],
     ['In MS Paint, draw one dark line on the blank canvas', 'paint'],
@@ -51,6 +51,8 @@ test('literal overlay requests stay local and preserve punctuation', async () =>
   assert.equal(canvasDrawingRequest('What did you draw in Paint?'), undefined);
   assert.equal(canvasDrawingRequest("Don't draw anything in Paint."), undefined);
   assert.equal(canvasDrawingRequest('Draw a blue arrow on the overlay next to Paint'), undefined);
+  assert.equal(prefersCurrentCanvas('Draw a duck'), true);
+  assert.equal(prefersCurrentCanvas('Draw the Mona Lisa on the overlay'), false);
   for (const [input,area,text] of [
     ['write on the overlay: Look at this!', 'auto','Look at this!'],
     ['write “Open file: 3” on the top right of the screen','top-right','Open file: 3'],

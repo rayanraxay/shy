@@ -25,6 +25,7 @@ import { approvalMode, browserTab, identity, identityInstruction, identityQuesti
 import { randomUUID } from 'node:crypto';
 import { needsEnglishSearch, searchQuery, searchWeb } from './web-search.ts';
 import { canvasDrawingRequest, drawingRequest, composeDrawing, prefersCurrentCanvas } from './drawing.ts';
+import { newPaintArtwork, openPaintArtwork, planPaintArtwork, renderPaintArtwork, reviewPaintArtwork, simpleDuckArtwork } from './paint-art.ts';
 import { forgetOverlayMarks, overlayRecall, overlayRemoval, syncOverlay, waitForOverlayDrawing, withOverlayContext } from './overlay-memory.ts';
 import { agentEnvironment, HOME } from './env.ts';
 import { configuredAcpAgent, AcpError, AcpSession, acpWorkspace, readAcpProfile } from './acp-agent.ts';
@@ -639,6 +640,63 @@ function osBeginTask(text: string, voice = false, previousTask = '', continueDes
   const selectedProvider = provider();
   const namedControl = WINDOWS && namedScreenControl(text);
   const canvas = activeCanvas || canvasDrawingRequest(text);
+  if (WINDOWS && canvas === 'paint' && newPaintArtwork(text)) {
+    localTask = new AbortController();
+    const { signal } = localTask;
+    osWork('Preparing a new Paint drawing…');
+    let rendering = false;
+    void (async () => {
+      if (!await approveScreenCapture('Create the drawing as a new image and open it in Paint?', signal)) {
+        if (!signal.aborted) osAddAnswer('Cancelled. No drawing was created.');
+        return;
+      }
+      const acp = selectedProvider === 'acp' ? readAcpProfile(HOME) : undefined;
+      const scaffold = simpleDuckArtwork(text);
+      const planner = acp && !scaffold ? desktopAgent(acp) : undefined;
+      let useModel: (request: Parameters<typeof complete>[0]) => Promise<{ text: string }> = planner ? async request => {
+        const result = await planner.complete({
+          messages: [{ role: 'system', content: request.system }, ...request.messages],
+        }, request.signal);
+        return { text: result.content ?? '' };
+      } : complete;
+      let shapes;
+      try {
+        osWork('Planning the composition and colors…');
+        shapes = scaffold ?? await planPaintArtwork(text, signal, useModel);
+      } catch (error) {
+        signal.throwIfAborted();
+        const endpoint = fallbackProvider() === 'custom' ? readCustomProvider(HOME)
+          : fallbackProvider() === 'dive' ? await requestDiveVision(signal) : undefined;
+        if (!endpoint) throw error;
+        useModel = request => complete({ ...request, endpoint });
+        shapes = await planPaintArtwork(text, signal, useModel);
+      } finally {
+        if (!shapes) planner?.close();
+      }
+      let result;
+      try {
+        rendering = true;
+        osWork('Rendering the planned artwork…');
+        let image = await renderPaintArtwork(shapes, signal);
+        if (!scaffold) {
+          osWork('Checking the drawing for missing details…');
+          const revision = await reviewPaintArtwork(text, await fs.promises.readFile(image), signal, useModel).catch(() => undefined);
+          if (revision) image = await renderPaintArtwork(revision, signal).catch(() => image);
+        }
+        result = await openPaintArtwork(image, signal);
+      } finally { planner?.close(); }
+      if (signal.aborted) return;
+      const { replyLanguage } = readVoiceSettings(HOME);
+      if (!result.visible) osAddAnswer(`The drawing was created at ${result.image}, but I couldn’t confirm that Paint opened it.`);
+      else osAddAnswer(replyLanguage === 'roman-urdu' ? 'Nayi drawing Paint mein khul gayi hai.'
+        : replyLanguage === 'urdu' ? 'نئی ڈرائنگ پینٹ میں کھل گئی ہے۔'
+        : 'The new drawing is open in Paint.');
+    })().catch(() => {
+      if (!signal.aborted) osAddAnswer(rendering ? 'The drawing plan was ready, but Windows couldn’t render or open it in Paint.'
+        : 'The selected model couldn’t return a usable drawing plan.');
+    }).finally(() => { if (!signal.aborted) osResetUI(); });
+    return;
+  }
   const directDesktop = Boolean(namedControl || canvas) || continueDesktop || wantsDesktop(text);
   const screenQuestion = !namedControl && asksAboutScreen(text) && !asksForControlLocation(text) && !asksForScreenCover(text);
   if (WINDOWS && !canvas && !namedControl && isDiveVisionQuestion(text)

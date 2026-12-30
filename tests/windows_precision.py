@@ -8,7 +8,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from PyInstaller.archive.readers import CArchiveReader
 
 archive = CArchiveReader(sys.argv.pop(1))
@@ -91,6 +91,43 @@ class Precision(unittest.TestCase):
         result = sky.agent.Agent._run_call(task, call)
         self.assertFalse(result.ok)
         self.assertIn("already-open canvas", result.text)
+
+    def test_ellipse_closes_and_fill_rejects_a_leaking_outline(self):
+        self.box.shy_canvas = True
+        namespace = sky.tools.ToolBox.call.__globals__
+        with patch.dict(namespace, {"foreground_target": lambda x, y: 42}):
+            self.assertTrue(self.box.call("draw_strokes", {
+                "ellipses": [{"cx": 100, "cy": 100, "rx": 28, "ry": 14}]
+            }).ok)
+        self.assertEqual(self.events[0][1], self.events[-1][1])
+        self.assertEqual([event[0] for event in self.events], [actions._LEFTDOWN, actions._LEFTUP])
+        image = Image.new("RGB", (100, 100), "white")
+        pen = ImageDraw.Draw(image)
+        pen.ellipse((15, 20, 85, 80), outline="black", width=2)
+        enclosed = namespace["enclosed_region"]
+        self.assertTrue(enclosed(image, (50, 50)))
+        self.assertFalse(enclosed(image, (5, 5)))
+        pen.rectangle((44, 16, 55, 26), fill="white")
+        self.assertFalse(enclosed(image, (50, 50)))
+
+    def test_paint_fill_only_sends_input_for_checked_regions(self):
+        self.box.shy_canvas = True
+        self.box.last.image.paste("black", (40, 40, 160, 140))
+        self.box.last.image.paste("white", (44, 44, 156, 136))
+        api = actions._user32
+        api.GetForegroundWindow.return_value = 42
+
+        def title(_, text, size):
+            text.value = "Untitled - Paint"
+            return len(text.value)
+
+        api.GetWindowTextW.side_effect = title
+        with patch.dict(sky.tools.ToolBox.call.__globals__, {"foreground_target": lambda x, y: 42}):
+            args = {"left": 20, "top": 20, "right": 190, "bottom": 170}
+            self.assertFalse(self.box.call("fill_regions", {**args, "points": [[100, 90], [30, 30]]}).ok)
+            self.ex.click.assert_not_called()
+            self.assertTrue(self.box.call("fill_regions", {**args, "points": [[100, 90]]}).ok)
+            self.ex.click.assert_called_once_with(-1400, 190)
 
     def test_screen_question_cannot_dispatch_a_click(self):
         call = NS(function=NS(name="click"))

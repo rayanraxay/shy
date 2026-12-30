@@ -160,6 +160,7 @@ function osProgressText(raw: string): string | null {
     case 'scroll': return 'Scrolling…';
     case 'drag_controls': case 'drag': return 'Dragging…';
     case 'draw_strokes': return 'Drawing on the app canvas…';
+    case 'fill_regions': return 'Filling the outlined regions…';
     case 'hover': return 'Hovering…';
     case 'click_hold': return 'Holding the mouse button…';
     case 'chess_move': return 'Checking the chess move…';
@@ -226,6 +227,7 @@ function osConfirmQuestion(raw: string): string {
     case 'open': action = `Open ${String(args.target ?? '').replace(/^['"]|['"]$/g, '')}`; break;
     case 'drag': action = 'Drag on screen'; break;
     case 'draw_strokes': return 'Draw these strokes in the active app?';
+    case 'fill_regions': return 'Fill the outlined regions in Paint with the selected color?';
     case 'drag_controls': action = `Drag ${control || `control #${args.element}`} to control #${args.destination}`; break;
     case 'scroll': action = 'Scroll the screen'; break;
   }

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import time
+from PIL import ImageChops, ImageDraw
 
 from opensky import actions, agent, commands, config as opensky_config, safety, tools
 
@@ -74,12 +75,19 @@ new_tools = [
               {"element": control_id, "shape": {"type": "string", "enum": ["box", "circle", "highlight"]},
                "color": {"type": "string"}}, ["element", "shape"]),
     tools._fn("hover", "Move the real pointer to the target briefly to reveal a hover state.", point, ["x", "y"]),
-    tools._fn("draw_strokes", "Draw connected paths using the app's already selected pen or pencil. Supply only points inside the visible canvas, in the same units as drag.",
-              {"paths": {"type": "array", "minItems": 1, "maxItems": 12,
+    tools._fn("draw_strokes", "Draw outlines with the selected pencil or pen. Supply paths, ellipses, or both. Repeat a path's first point at the end for a closed fillable outline. Use drag coordinate units.",
+              {"paths": {"type": "array", "maxItems": 12,
                          "items": {"type": "array", "minItems": 2, "maxItems": 48,
                                    "items": {"type": "array", "minItems": 2, "maxItems": 2,
-                                             "items": {"type": "number"}}}}},
-              ["paths"]),
+                                             "items": {"type": "number"}}}},
+               "ellipses": {"type": "array", "maxItems": 12, "items": {"type": "object",
+                           "properties": dict.fromkeys(("cx", "cy", "rx", "ry"), coordinate),
+                           "required": ["cx", "cy", "rx", "ry"]}}}, []),
+    tools._fn("fill_regions", "In MS Paint, after selecting the Fill bucket and visible color swatch, fill the listed centers of closed flat-color regions. Give the visible canvas bounds in drag coordinate units. Leave a margin around each fill point.",
+              {**dict.fromkeys(("left", "top", "right", "bottom"), coordinate),
+               "points": {"type": "array", "minItems": 1, "maxItems": 8,
+                          "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}}},
+              ["left", "top", "right", "bottom", "points"]),
     tools._fn("click_hold", "Hold the left button briefly, then always release it. Use drag for a hold-and-move.",
               {**point, "seconds": {"type": "number", "minimum": min_hold_seconds, "maximum": max_hold_seconds}}, ["x", "y", "seconds"]),
     tools._fn("chess_move", "Move a chess piece between square centers. Give the exact playable board edges, board orientation, and verified legal squares. Use clicks first, or drag only if the board requires it.",
@@ -91,7 +99,8 @@ new_tools = [
 ]
 tools.SCHEMAS.extend(new_tools)
 tools.RELATIVE_SCHEMAS.extend(tools._relative(new_tools))
-control_names = {"hover", "click_hold", "chess_move", "drag_controls", "draw_strokes"}
+canvas_tools = {"draw_strokes", "fill_regions"}
+control_names = {"hover", "click_hold", "chess_move", "drag_controls", *canvas_tools}
 pointer_actions = {"click", "double_click", "right_click", "drag", "scroll", "hover", "click_hold"}
 safety.ACTION_TOOLS = {*safety.ACTION_TOOLS, *control_names}
 
@@ -100,14 +109,14 @@ def schemas(toolbox):
     available = original_schemas(toolbox)
     hidden = set() if toolbox.reader else {"drag_controls", "mark_control"}
     if not getattr(toolbox, "shy_canvas", False):
-        hidden.add("draw_strokes")
+        hidden.update(canvas_tools)
     return [s for s in available if s["function"]["name"] not in hidden]
 
 
 def review(name, args, confirm_all, control=None):
     if name not in safety.ACTION_TOOLS:
         return False
-    if name == "draw_strokes":
+    if name in canvas_tools:
         return True
     try:
         config = json.loads(approval_file.read_text(encoding="utf-8"))
@@ -373,11 +382,21 @@ def guard_attempt(toolbox, fresh, points):
 def draw_strokes(toolbox, args):
     if not getattr(toolbox, "shy_canvas", False) or toolbox.last is None:
         return failed("Inspect the drawing app before drawing a stroke.")
-    paths = args.get("paths")
-    if not isinstance(paths, list) or not 1 <= len(paths) <= 12:
-        return failed("Supply between one and twelve paths.")
+    paths, ellipses = args.get("paths", []), args.get("ellipses", [])
+    if not isinstance(paths, list) or not isinstance(ellipses, list) or not 1 <= len(paths) + len(ellipses) <= 12:
+        return failed("Supply between one and twelve outlines.")
     shot = toolbox.last
     width, height = (1000, 1000) if toolbox.relative else (shot.width, shot.height)
+    paths = list(paths)
+    for entry in ellipses:
+        values = [entry.get(key) for key in ("cx", "cy", "rx", "ry")] if isinstance(entry, dict) else []
+        if len(values) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
+            return failed("An ellipse needs a center and two positive radii.")
+        cx, cy, rx, ry = values
+        if rx <= 0 or ry <= 0 or not (0 <= cx-rx < cx+rx < width and 0 <= cy-ry < cy+ry < height):
+            return failed("An ellipse falls outside the current screenshot.")
+        points = [[cx + rx * math.cos(i * math.tau / 40), cy + ry * math.sin(i * math.tau / 40)] for i in range(40)]
+        paths.append(points + [points[0]])
     screen_paths = []
     for path in paths:
         if not isinstance(path, list) or not 2 <= len(path) <= 48:
@@ -407,7 +426,7 @@ def draw_strokes(toolbox, args):
             samples.extend(tuple(round(a + (b - a) * i / n) for a, b in zip(start, end)) for i in range(1, n + 1))
         physical_paths.append(samples)
     target = foreground_target(*physical_paths[0][0])
-    if not target or sum(map(len, physical_paths)) > 360 or any(foreground_target(*point) != target for path in physical_paths for point in path):
+    if not target or sum(map(len, physical_paths)) > 680 or any(foreground_target(*point) != target for path in physical_paths for point in path):
         return failed("The drawing must fit inside one visible canvas window.")
     previous = current = actions._bob_get_pos()
     try:
@@ -434,6 +453,61 @@ def draw_strokes(toolbox, args):
         if still_at(current):
             actions._bob_set_pos(*previous)
     return tools.ToolResult("Stroke input sent. Check the resulting canvas.", acted=True, screenshot=toolbox.look())
+
+
+def enclosed_region(image, point):
+    x, y = point
+    if not (2 <= x < image.width - 2 and 2 <= y < image.height - 2):
+        return False
+    rgb = image.convert("RGB")
+    # Expand through small anti-aliasing differences, but never through the dark outline.
+    filled = rgb.copy()
+    sentinel = tuple(255 if channel < 128 else 0 for channel in rgb.getpixel(point))
+    ImageDraw.floodfill(filled, point, sentinel, thresh=28)
+    mask = ImageChops.difference(rgb, filled)
+    bounds = mask.getbbox()
+    return bool(bounds and bounds[0] > 0 and bounds[1] > 0 and bounds[2] < image.width and bounds[3] < image.height
+                and bounds[2] - bounds[0] >= 4 and bounds[3] - bounds[1] >= 4)
+
+
+def fill_regions(toolbox, args):
+    if not getattr(toolbox, "shy_canvas", False) or toolbox.last is None:
+        return failed("Inspect the Paint canvas before filling regions.")
+    api = actions._user32
+    api.GetForegroundWindow.restype = ctypes.c_void_p
+    window = api.GetForegroundWindow()
+    title = ctypes.create_unicode_buffer(256)
+    if not window or not api.GetWindowTextW(ctypes.c_void_p(window), title, len(title)) or not re.search(r"(?:^| - )Paint$", title.value, re.I):
+        return failed("The Fill tool requires the foreground Microsoft Paint window.")
+    shot = toolbox.last
+    units = (1000, 1000) if toolbox.relative else (shot.width, shot.height)
+    corners = [args.get(key) for key in ("left", "top", "right", "bottom")]
+    points = args.get("points")
+    if any(type(n) not in (int, float) or not math.isfinite(n) for n in corners) or not isinstance(points, list) or not 1 <= len(points) <= 8:
+        return failed("Give valid canvas bounds and up to eight fill points.")
+    l, t, r, b = corners
+    if not (0 <= l < r <= units[0] and 0 <= t < b <= units[1]):
+        return failed("Canvas bounds are outside the screenshot.")
+    def pixel(x, y):
+        return round(x * shot.width / units[0]), round(y * shot.height / units[1])
+    l, t = pixel(l, t)
+    r, b = pixel(r, b)
+    before = toolbox._capture()
+    if not same_view(shot, before):
+        return failed("The canvas moved before filling.")
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2 or any(type(n) not in (int, float) or not math.isfinite(n) for n in point):
+            return failed("A fill point was invalid.")
+        x, y = pixel(*point)
+        if not (l < x < r and t < y < b) or target_changed(shot, before, x, y) or not enclosed_region(before.image.crop((l, t, r, b)), (x-l, y-t)):
+            return failed("A fill point is not inside an intact closed region. Inspect and close the outline first.")
+    for point in points:
+        x, y = pixel(*point)
+        px, py = round(shot.left + x * shot.scale), round(shot.top + y * shot.scale)
+        if api.GetForegroundWindow() != window or not foreground_target(px, py):
+            return failed("Paint lost foreground focus. Stopped filling.")
+        toolbox.executor.click(px, py)
+    return tools.ToolResult("Fill input sent to the enclosed regions. Check the new colors.", acted=True, screenshot=toolbox.look())
 
 
 def focused_field(reader, element, point):
@@ -622,6 +696,8 @@ def call(toolbox, name, args):
         return control_action(toolbox, name, args)
     if name == "draw_strokes":
         return draw_strokes(toolbox, args)
+    if name == "fill_regions":
+        return fill_regions(toolbox, args)
     if name in pointer_actions:
         not_ready = check_pointer_target(toolbox, name, args)
         if not_ready is not None:
@@ -739,7 +815,7 @@ def run_call(task, tool_call):
             return tools.ToolResult("This is a screen question. Inspect the screen or use the overlay without sending input.", ok=False)
         if getattr(task.toolbox, "shy_target_stale", False) and tool_call.function.name in safety.ACTION_TOOLS:
             return failed("Previous action was declined or failed. Check the screen before continuing.")
-        if tool_call.function.name == "draw_strokes" and not getattr(task.toolbox, "shy_canvas", False):
+        if tool_call.function.name in canvas_tools and not getattr(task.toolbox, "shy_canvas", False):
             return failed("Stroke input is only available for an explicit canvas drawing request.")
         result = original_run_call(task, tool_call)
         if not result.ok and tool_call.function.name in safety.ACTION_TOOLS:
